@@ -2862,6 +2862,7 @@ DRM DRIVER FOR SAMSUNG S6E3HF4 PANELS
 M:	Wilson Ying <wilson@exynos-theseus.org>
 S:	Maintained
 F:	Documentation/devicetree/bindings/display/panel/samsung,s6e3hf4.yaml
+F:	drivers/gpu/drm/panel/panel-samsung-s6e3hf4.c
 
 LPC32XX DMAMUX SUPPORT
 M:	J.M.B. Downing <jonathan.downing@nautel.com>
