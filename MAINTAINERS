@@ -2858,6 +2858,12 @@ F:	drivers/usb/host/ohci-nxp.c
 F:	drivers/watchdog/pnx4008_wdt.c
 N:	lpc32xx
 
+DRM DRIVER FOR SAMSUNG EXYNOS8890 DECON
+M:	Wilson Ying <wilson@exynos-theseus.org>
+L:	dri-devel@lists.freedesktop.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/display/samsung/samsung,exynos8890-decon.yaml
+
 DRM DRIVER FOR SAMSUNG S6E3HF4 PANELS
 M:	Wilson Ying <wilson@exynos-theseus.org>
 S:	Maintained
