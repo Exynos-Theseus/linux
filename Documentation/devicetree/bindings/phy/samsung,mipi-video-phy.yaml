@@ -23,6 +23,11 @@ description: |
   support additional fifth PHY::
     4 - MIPI CSIS 2.
 
+  samsung,exynos8890-mipi-video-phy supports only the two PHYs which share
+  the M4S4 D-PHY:
+    0 - MIPI CSIS 0,
+    1 - MIPI DSIM 0.
+
 properties:
   compatible:
     enum:
@@ -30,6 +35,7 @@ properties:
       - samsung,exynos5420-mipi-video-phy
       - samsung,exynos5433-mipi-video-phy
       - samsung,exynos7870-mipi-video-phy
+      - samsung,exynos8890-mipi-video-phy
 
   "#phy-cells":
     const: 1
@@ -47,20 +53,22 @@ properties:
     deprecated: true
     description:
       Phandle to PMU system controller interface, valid for
-      samsung,exynos5433-mipi-video-phy and samsung,exynos7870-mipi-video-phy
-      (if not a child of PMU).
+      samsung,exynos5433-mipi-video-phy, samsung,exynos7870-mipi-video-phy
+      and samsung,exynos8890-mipi-video-phy (if not a child of PMU).
 
   samsung,disp-sysreg:
     $ref: /schemas/types.yaml#/definitions/phandle
     description:
       Phandle to DISP system controller interface, valid for
-      samsung,exynos5433-mipi-video-phy and samsung,exynos7870-mipi-video-phy.
+      samsung,exynos5433-mipi-video-phy, samsung,exynos7870-mipi-video-phy
+      and samsung,exynos8890-mipi-video-phy.
 
   samsung,cam0-sysreg:
     $ref: /schemas/types.yaml#/definitions/phandle
     description:
       Phandle to CAM0 system controller interface, valid for
-      samsung,exynos5433-mipi-video-phy and samsung,exynos7870-mipi-video-phy.
+      samsung,exynos5433-mipi-video-phy, samsung,exynos7870-mipi-video-phy
+      and samsung,exynos8890-mipi-video-phy.
 
   samsung,cam1-sysreg:
     $ref: /schemas/types.yaml#/definitions/phandle
@@ -104,7 +112,9 @@ allOf:
       properties:
         compatible:
           contains:
-            const: samsung,exynos7870-mipi-video-phy
+            enum:
+              - samsung,exynos7870-mipi-video-phy
+              - samsung,exynos8890-mipi-video-phy
     then:
       properties:
         syscon: false
