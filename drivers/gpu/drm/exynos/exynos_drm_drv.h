@@ -25,6 +25,7 @@
 
 struct drm_crtc_state;
 struct drm_display_mode;
+struct drm_dsc_config;
 
 #define to_exynos_crtc(x)	container_of(x, struct exynos_drm_crtc, base)
 #define to_exynos_plane(x)	container_of(x, struct exynos_drm_plane, base)
@@ -172,6 +173,8 @@ struct exynos_drm_crtc {
 	const struct exynos_drm_crtc_ops	*ops;
 	void				*ctx;
 	struct exynos_drm_clk		*pipe_clk;
+	/* DSC parameters of the sink, NULL if the stream is not compressed */
+	const struct drm_dsc_config	*dsc;
 	bool				i80_mode : 1;
 };
 
