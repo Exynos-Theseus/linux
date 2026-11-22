@@ -1033,6 +1033,19 @@ config MFD_MAX77759
 	  To compile this driver as a module, choose M here: the module will be
 	  called max77759.
 
+config MFD_MAX77854
+	tristate "Maxim MAX77854 companion PMIC support"
+	depends on I2C
+	select REGMAP_I2C
+	select REGMAP_IRQ
+	help
+	  Say yes here to add support for the Maxim MAX77854, a companion
+	  power management IC with a micro-USB interface controller, a
+	  charger, a fuel gauge, a haptic motor driver and an RGB LED driver.
+	  This driver handles the top level block of the chip and hands the
+	  interrupt on to the drivers of the other blocks, which must be
+	  enabled separately.
+
 config MFD_MAX77843
 	bool "Maxim Semiconductor MAX77843 PMIC Support"
 	depends on I2C=y

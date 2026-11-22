@@ -15381,6 +15381,8 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/extcon/maxim,max77854-muic.yaml
 F:	Documentation/devicetree/bindings/mfd/maxim,max77854.yaml
 F:	Documentation/devicetree/bindings/power/supply/maxim,max77854-charger.yaml
+F:	drivers/mfd/max77854.c
+F:	include/linux/mfd/max77854.h
 
 MAXIM MAX77976 BATTERY CHARGER
 M:	Luca Ceresoli <luca@lucaceresoli.net>
