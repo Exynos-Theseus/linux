@@ -15383,6 +15383,7 @@ F:	Documentation/devicetree/bindings/mfd/maxim,max77854.yaml
 F:	Documentation/devicetree/bindings/power/supply/maxim,max77854-charger.yaml
 F:	drivers/extcon/extcon-max77854.c
 F:	drivers/mfd/max77854.c
+F:	drivers/power/supply/max77854_charger.c
 F:	include/linux/mfd/max77854.h
 
 MAXIM MAX77976 BATTERY CHARGER
