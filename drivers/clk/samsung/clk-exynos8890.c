@@ -1433,10 +1433,7 @@ PNAME(top_mux_sclk_promise_disp_p)			= { "mout_top_sclk_bus0_pll",
 PNAME(top_mux_cp2ap_mif_clk_user_p)			= { "oscclk",
 							    "i_cp2ap_mif_clk" };
 PNAME(top_mux_mif_pll_p)				= { "oscclk",
-							    "fout_mif0_pll",
-							    "fout_mif1_pll",
-							    "fout_mif2_pll",
-							    "fout_mif3_pll" };
+							    "fout_mif0_pll" };
 PNAME(top_mux_bus_pll_mif_p)				= { "oscclk",
 							    "mout_top_sclk_bus1_pll" };
 PNAME(top_mux_aclk_mif_pll_p)				= { "mout_top_mif_pll",
