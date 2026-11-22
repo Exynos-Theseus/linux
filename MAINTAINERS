@@ -20168,6 +20168,12 @@ S:	Maintained
 F:	include/linux/delayacct.h
 F:	kernel/delayacct.c
 
+SAMSUNG GALAXY S7 EDGE BOARD SUPPORT
+M:	Wilson Ying <wilson@exynos-theseus.org>
+L:	linux-samsung-soc@vger.kernel.org
+S:	Maintained
+F:	arch/arm64/boot/dts/exynos/exynos8890-hero2lte.dts
+
 SAMSUNG S2MPB02 PMIC DRIVERS
 M:	Wilson Ying <wilson@exynos-theseus.org>
 L:	linux-kernel@vger.kernel.org
