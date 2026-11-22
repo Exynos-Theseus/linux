@@ -235,6 +235,7 @@ properties:
       - description: Exynos8890 based boards
         items:
           - enum:
+              - samsung,hero2lte                # Samsung Galaxy S7 edge (SM-G935F)
               - samsung,herolte                 # Samsung Galaxy S7 (SM-G930F)
           - const: samsung,exynos8890
 
