@@ -271,6 +271,19 @@ config INPUT_MAX77693_HAPTIC
 	  To compile this driver as module, choose M here: the
 	  module will be called max77693-haptic.
 
+config INPUT_MAX77854_HAPTIC
+	tristate "Maxim MAX77854 haptic motor driver support"
+	depends on MFD_MAX77854 && PWM
+	select INPUT_FF_MEMLESS
+	select REGMAP_I2C
+	help
+	  This option enables support for the haptic motor driver of the
+	  Maxim MAX77854 companion PMIC, which drives a linear resonant
+	  actuator from a PWM signal.
+
+	  To compile this driver as module, choose M here: the
+	  module will be called max77854-haptic.
+
 config INPUT_MAX8925_ONKEY
 	tristate "MAX8925 ONKEY support"
 	depends on MFD_MAX8925

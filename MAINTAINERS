@@ -15384,6 +15384,7 @@ F:	Documentation/devicetree/bindings/leds/maxim,max77854-rgb.yaml
 F:	Documentation/devicetree/bindings/mfd/maxim,max77854.yaml
 F:	Documentation/devicetree/bindings/power/supply/maxim,max77854-charger.yaml
 F:	drivers/extcon/extcon-max77854.c
+F:	drivers/input/misc/max77854-haptic.c
 F:	drivers/leds/rgb/leds-max77854.c
 F:	drivers/mfd/max77854.c
 F:	drivers/power/supply/max77854_charger.c
