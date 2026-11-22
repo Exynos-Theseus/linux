@@ -223,6 +223,13 @@
 			compatible = "samsung,exynos8890-pmu",
 				     "samsung,exynos7-pmu", "syscon";
 			reg = <0x105c0000 0x10000>;
+
+			mipi_phy: mipi-phy {
+				compatible = "samsung,exynos8890-mipi-video-phy";
+				#phy-cells = <1>;
+				samsung,cam0-sysreg = <&sysreg_cam0>;
+				samsung,disp-sysreg = <&sysreg_disp0>;
+			};
 		};
 
 		cmu_mif0: clock-controller@10850000 {
@@ -525,6 +532,43 @@
 			clock-names = "pclk";
 		};
 
+		dsi: dsi@13900000 {
+			compatible = "samsung,exynos8890-mipi-dsi";
+			reg = <0x13900000 0x100>;
+			interrupts = <GIC_SPI 186 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu_disp0 CLK_GOUT_DISP0_PCLK_DSIM0>,
+				 <&cmu_disp0 CLK_GOUT_DISP0_PHYCLK_MIPIDPHY0_BITCLKDIV8>,
+				 <&cmu_disp0 CLK_GOUT_DISP0_PHYCLK_MIPIDPHY0_RXCLKESC0>;
+			clock-names = "bus", "byte", "esc";
+			phys = <&mipi_phy 1>;
+			phy-names = "dsim";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		decon: display-controller@13960000 {
+			compatible = "samsung,exynos8890-decon";
+			reg = <0x13960000 0x10000>, <0x13952000 0x1000>;
+			reg-names = "decon", "idma";
+			interrupts = <GIC_SPI 180 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 181 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 182 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 183 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "fifo", "vstatus", "frame-done",
+					  "extra";
+			clocks = <&cmu_disp0 CLK_GOUT_DISP0_PCLK_DECON0>,
+				 <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_ECLK0>,
+				 <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_VCLK0>;
+			clock-names = "pclk", "eclk", "vclk";
+			status = "disabled";
+		};
+
+		sysreg_disp0: syscon@13a60000 {
+			compatible = "samsung,exynos8890-disp0-sysreg", "syscon";
+			reg = <0x13a60000 0x1010>;
+		};
+
 		cmu_disp0: clock-controller@13ad0000 {
 			compatible = "samsung,exynos8890-cmu-disp0";
 			reg = <0x13ad0000 0x8000>;
@@ -551,6 +595,11 @@
 				 <&cmu_top CLK_GOUT_TOP_SCLK_DISP1_DECON1_ECLK1>;
 			clock-names = "oscclk", "0_400", "1_400", "eclk0",
 				      "eclk01";
+		};
+
+		sysreg_cam0: syscon@144f0000 {
+			compatible = "samsung,exynos8890-cam0-sysreg", "syscon";
+			reg = <0x144f0000 0x1044>;
 		};
 
 		cmu_bus1: clock-controller@14800000 {
