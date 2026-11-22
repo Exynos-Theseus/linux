@@ -15,6 +15,7 @@
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/export.h>
+#include <linux/iopoll.h>
 #include <linux/irq.h>
 #include <linux/media-bus-format.h>
 #include <linux/of.h>
@@ -25,6 +26,7 @@
 #include <video/mipi_display.h>
 
 #include <drm/bridge/samsung-dsim.h>
+#include <drm/display/drm_dsc.h>
 #include <drm/drm_panel.h>
 #include <drm/drm_print.h>
 
@@ -93,6 +95,32 @@
 /* This flag is valid only for exynos3250/3472/5260/5430 */
 #define DSIM_CLKLANE_STOP		BIT(30)
 #define DSIM_NON_CONTINUOUS_CLKLANE	BIT(31)
+/* Exynos 8890 */
+#define DSIM_PER_FRAME_READ_EN		BIT(9)
+#define DSIM_Q_CHANNEL_EN		BIT(10)
+#define DSIM_MULTI_PIX			BIT(11)
+#define DSIM_MAIN_PIX_FORMAT_MASK	(0x7 << 12)
+#define DSIM_VC_ID_MASK			(0x3 << 16)
+#define DSIM_CPRS_EN			BIT(19)
+#define DSIM_FLUSH_VS			BIT(29)
+
+/* DSIM_CPRS_CTRL */
+#define DSIM_CPRS_NUM_OF_SLICE(x)	((x) << 0)
+#define DSIM_CPRS_MULTI_SLICE_PACKET	BIT(3)
+
+/* DSIM_SLICE01, DSIM_SLICE23 */
+#define DSIM_SLICE_SIZE_ODD(x)		((x) << 16)
+#define DSIM_SLICE_SIZE_EVEN(x)		((x) << 0)
+
+/* DSIM_CMD_TE_CTRL0, DSIM_CMD_TE_CTRL1 */
+#define DSIM_CMD_TE_HI(x)		((x) << 16)
+#define DSIM_CMD_TE_LO(x)		((x) << 0)
+
+/* DSIM_PLLCTRL1 of the Exynos 8890 */
+#define DSIM_PLLCTRL1_EXYNOS8890	0x40000080
+
+/* DSIM_PHYCTRL of the Exynos 8890 */
+#define DSIM_PHYCTRL_VREG		BIT(26)
 
 /* DSIM_ESCMODE */
 #define DSIM_TX_TRIGGER_RST		BIT(4)
@@ -276,6 +304,15 @@ enum reg_idx {
 	DSIM_PHYTIMING_REG,
 	DSIM_PHYTIMING1_REG,
 	DSIM_PHYTIMING2_REG,
+	DSIM_TIMEOUT1_REG,	/* Second time out register */
+	DSIM_CPRS_CTRL_REG,	/* Compression control register */
+	DSIM_SLICE01_REG,	/* Width of slices 0 and 1 */
+	DSIM_SLICE23_REG,	/* Width of slices 2 and 3 */
+	DSIM_CMD_CONFIG_REG,	/* Command mode configuration register */
+	DSIM_CMD_TE_CTRL0_REG,	/* Command mode TE timing registers */
+	DSIM_CMD_TE_CTRL1_REG,
+	DSIM_PLLCTRL1_REG,
+	DSIM_PLLCTRL2_REG,
 	NUM_REGS
 };
 
@@ -462,6 +499,7 @@ static const unsigned int imx8mm_dsim_reg_values[] = {
 };
 
 static const struct samsung_dsim_driver_data exynos3_dsi_driver_data = {
+	.has_main_stand_by = 1,
 	.reg_ofs = exynos_reg_ofs,
 	.plltmr_reg = 0x50,
 	.has_legacy_status_reg = 1,
@@ -494,6 +532,7 @@ static const struct samsung_dsim_driver_data exynos3_dsi_driver_data = {
 };
 
 static const struct samsung_dsim_driver_data exynos4_dsi_driver_data = {
+	.has_main_stand_by = 1,
 	.reg_ofs = exynos_reg_ofs,
 	.plltmr_reg = 0x50,
 	.has_legacy_status_reg = 1,
@@ -526,6 +565,7 @@ static const struct samsung_dsim_driver_data exynos4_dsi_driver_data = {
 };
 
 static const struct samsung_dsim_driver_data exynos5_dsi_driver_data = {
+	.has_main_stand_by = 1,
 	.reg_ofs = exynos_reg_ofs,
 	.plltmr_reg = 0x58,
 	.has_legacy_status_reg = 1,
@@ -555,6 +595,7 @@ static const struct samsung_dsim_driver_data exynos5_dsi_driver_data = {
 };
 
 static const struct samsung_dsim_driver_data exynos5433_dsi_driver_data = {
+	.has_main_stand_by = 1,
 	.reg_ofs = exynos5433_reg_ofs,
 	.plltmr_reg = 0xa0,
 	.has_legacy_status_reg = 1,
@@ -585,6 +626,7 @@ static const struct samsung_dsim_driver_data exynos5433_dsi_driver_data = {
 };
 
 static const struct samsung_dsim_driver_data exynos5422_dsi_driver_data = {
+	.has_main_stand_by = 1,
 	.reg_ofs = exynos5433_reg_ofs,
 	.plltmr_reg = 0xa0,
 	.has_legacy_status_reg = 1,
@@ -615,6 +657,7 @@ static const struct samsung_dsim_driver_data exynos5422_dsi_driver_data = {
 };
 
 static const struct samsung_dsim_driver_data exynos7870_dsi_driver_data = {
+	.has_main_stand_by = 1,
 	.reg_ofs = exynos7870_reg_ofs,
 	.plltmr_reg = 0xa0,
 	.has_clklane_stop = 1,
@@ -644,7 +687,89 @@ static const struct samsung_dsim_driver_data exynos7870_dsi_driver_data = {
 	.min_freq = 500,
 };
 
+static const unsigned int exynos8890_reg_ofs[] = {
+	[DSIM_LINK_STATUS_REG] = 0x04,
+	[DSIM_DPHY_STATUS_REG] = 0x08,
+	[DSIM_SWRST_REG] = 0x0C,
+	[DSIM_CLKCTRL_REG] = 0x10,
+	[DSIM_TIMEOUT_REG] = 0x14,
+	[DSIM_TIMEOUT1_REG] = 0x18,
+	[DSIM_ESCMODE_REG] = 0x1C,
+	[DSIM_MDRESOL_REG] = 0x20,
+	[DSIM_MVPORCH_REG] = 0x24,
+	[DSIM_MHPORCH_REG] = 0x28,
+	[DSIM_MSYNC_REG] = 0x2C,
+	[DSIM_CONFIG_REG] = 0x30,
+	[DSIM_INTSRC_REG] = 0x34,
+	[DSIM_INTMSK_REG] = 0x38,
+	[DSIM_PKTHDR_REG] = 0x3C,
+	[DSIM_PAYLOAD_REG] = 0x40,
+	[DSIM_RXFIFO_REG] = 0x44,
+	[DSIM_SFRCTRL_REG] = 0x48,
+	[DSIM_FIFOCTRL_REG] = 0x4C,
+	[DSIM_CPRS_CTRL_REG] = 0x58,
+	[DSIM_SLICE01_REG] = 0x5C,
+	[DSIM_SLICE23_REG] = 0x60,
+	[DSIM_CMD_CONFIG_REG] = 0x78,
+	[DSIM_CMD_TE_CTRL0_REG] = 0x7C,
+	[DSIM_CMD_TE_CTRL1_REG] = 0x80,
+	[DSIM_PLLCTRL_REG] = 0x94,
+	[DSIM_PLLCTRL1_REG] = 0x98,
+	[DSIM_PLLCTRL2_REG] = 0x9C,
+	[DSIM_PHYCTRL_REG] = 0xA4,
+	[DSIM_PHYTIMING_REG] = 0xB4,
+	[DSIM_PHYTIMING1_REG] = 0xB8,
+	[DSIM_PHYTIMING2_REG] = 0xBC,
+};
+
+static const unsigned int exynos8890_reg_values[] = {
+	[RESET_TYPE] = DSIM_SWRST,
+	[PLL_TIMER] = 80000,
+	[STOP_STATE_CNT] = 0xa,
+};
+
+static struct clk_bulk_data exynos8890_clk_bulk_data[] = {
+	{ .id = "bus" },
+	{ .id = "byte" },
+	{ .id = "esc" },
+};
+
+/*
+ * The vendor kernel runs the PLL of the Exynos 8890 with a 26 MHz reference
+ * and P = 1, at a VCO frequency of 1794 MHz.
+ */
+static const struct samsung_dsim_driver_data exynos8890_dsi_driver_data = {
+	.reg_ofs = exynos8890_reg_ofs,
+	.plltmr_reg = 0xa0,
+	.has_clklane_stop = 1,
+	.has_sfrctrl = 1,
+	.clk_data = exynos8890_clk_bulk_data,
+	.num_clks = ARRAY_SIZE(exynos8890_clk_bulk_data),
+	.max_freq = 1800,
+	.wait_for_hdr_fifo = 0,
+	.wait_for_reset = 0,
+	.num_bits_resol = 12,
+	.video_mode_bit = 18,
+	.pll_stable_bit = 24,
+	.esc_clken_bit = 16,
+	.byte_clken_bit = 17,
+	.tx_req_hsclk_bit = 20,
+	.lane_esc_clk_bit = 8,
+	.lane_esc_data_offset = 9,
+	.pll_p_offset = 13,
+	.pll_m_offset = 3,
+	.pll_s_offset = 0,
+	.main_vsa_offset = 16,
+	.reg_values = exynos8890_reg_values,
+	.pll_fin_min = 6,
+	.pll_fin_max = 26,
+	.m_min = 41,
+	.m_max = 125,
+	.min_freq = 500,
+};
+
 static const struct samsung_dsim_driver_data imx8mm_dsi_driver_data = {
+	.has_main_stand_by = 1,
 	.reg_ofs = exynos5433_reg_ofs,
 	.plltmr_reg = 0xa0,
 	.has_legacy_status_reg = 1,
@@ -686,6 +811,7 @@ samsung_dsim_types[DSIM_TYPE_COUNT] = {
 	[DSIM_TYPE_EXYNOS5422] = &exynos5422_dsi_driver_data,
 	[DSIM_TYPE_EXYNOS5433] = &exynos5433_dsi_driver_data,
 	[DSIM_TYPE_EXYNOS7870] = &exynos7870_dsi_driver_data,
+	[DSIM_TYPE_EXYNOS8890] = &exynos8890_dsi_driver_data,
 	[DSIM_TYPE_IMX8MM] = &imx8mm_dsi_driver_data,
 	[DSIM_TYPE_IMX8MP] = &imx8mm_dsi_driver_data,
 };
@@ -1160,6 +1286,18 @@ static int samsung_dsim_init_link(struct samsung_dsim *dsi)
 	return 0;
 }
 
+/*
+ * A line of a DSC stream is sent as if it were made of 24 bit pixels, so the
+ * controller has to be told the width of the compressed line.
+ */
+static unsigned int samsung_dsim_hresol(struct samsung_dsim *dsi)
+{
+	if (dsi->dsc)
+		return dsi->dsc->slice_chunk_size * dsi->dsc->slice_count / 3;
+
+	return dsi->mode.hdisplay;
+}
+
 static void samsung_dsim_set_display_mode(struct samsung_dsim *dsi)
 {
 	struct drm_display_mode *m = &dsi->mode;
@@ -1195,7 +1333,7 @@ static void samsung_dsim_set_display_mode(struct samsung_dsim *dsi)
 			| DSIM_MAIN_HSA(hsa);
 		samsung_dsim_write(dsi, DSIM_MSYNC_REG, reg);
 	}
-	reg =  DSIM_MAIN_HRESOL(m->hdisplay, num_bits_resol) |
+	reg =  DSIM_MAIN_HRESOL(samsung_dsim_hresol(dsi), num_bits_resol) |
 		DSIM_MAIN_VRESOL(m->vdisplay, num_bits_resol);
 
 	samsung_dsim_write(dsi, DSIM_MDRESOL_REG, reg);
@@ -1208,12 +1346,14 @@ static void samsung_dsim_set_display_enable(struct samsung_dsim *dsi, bool enabl
 	const struct samsung_dsim_driver_data *driver_data = dsi->driver_data;
 	u32 reg;
 
-	reg = samsung_dsim_read(dsi, DSIM_MDRESOL_REG);
-	if (enable)
-		reg |= DSIM_MAIN_STAND_BY;
-	else
-		reg &= ~DSIM_MAIN_STAND_BY;
-	samsung_dsim_write(dsi, DSIM_MDRESOL_REG, reg);
+	if (driver_data->has_main_stand_by) {
+		reg = samsung_dsim_read(dsi, DSIM_MDRESOL_REG);
+		if (enable)
+			reg |= DSIM_MAIN_STAND_BY;
+		else
+			reg &= ~DSIM_MAIN_STAND_BY;
+		samsung_dsim_write(dsi, DSIM_MDRESOL_REG, reg);
+	}
 
 	if (driver_data->has_sfrctrl) {
 		reg = samsung_dsim_read(dsi, DSIM_SFRCTRL_REG);
@@ -1615,12 +1755,295 @@ static void samsung_dsim_disable_irq(struct samsung_dsim *dsi)
 	disable_irq(dsi->irq);
 }
 
+/*
+ * D-PHY timing of the Exynos 8890 for the bit rates up to the one in the
+ * first column, in Mbps. The vendor kernel has one row for every 10 Mbps
+ * from 480 to 1500; only the rows around the rate of the one known panel
+ * are here.
+ */
+static const struct {
+	unsigned int mbps;
+	u8 lpx, hs_exit;
+	u8 clk_prepare, clk_zero, clk_post, clk_trail;
+	u8 hs_prepare, hs_zero, hs_trail;
+} exynos8890_dphy_timing[] = {
+	{ 890, 6, 11, 7, 38, 13, 8, 8, 13, 11 },
+	{ 900, 6, 11, 7, 39, 13, 8, 8, 13, 11 },
+	{ 910, 6, 11, 8, 39, 13, 8, 8, 14, 11 },
+};
+
+static void samsung_dsim_exynos8890_unmask_irq(struct samsung_dsim *dsi)
+{
+	samsung_dsim_write(dsi, DSIM_INTSRC_REG, ~0);
+	samsung_dsim_write(dsi, DSIM_INTMSK_REG,
+			   (u32)~(DSIM_INT_RX_DONE | DSIM_INT_SFR_FIFO_EMPTY |
+				  DSIM_INT_SFR_HDR_FIFO_EMPTY |
+				  DSIM_INT_RX_ECC_ERR));
+}
+
+static int samsung_dsim_exynos8890_set_pll(struct samsung_dsim *dsi)
+{
+	const struct samsung_dsim_driver_data *driver_data = dsi->driver_data;
+	unsigned long fout;
+	unsigned int i;
+	u32 pms, reg;
+	u16 m;
+	u8 p, s;
+
+	fout = samsung_dsim_pll_find_pms(dsi, dsi->pll_clk_rate,
+					 dsi->burst_clk_rate, &p, &m, &s);
+	if (!fout) {
+		dev_err(dsi->dev,
+			"failed to find PLL PMS for requested frequency\n");
+		return -EINVAL;
+	}
+
+	for (i = 0; i < ARRAY_SIZE(exynos8890_dphy_timing); i++)
+		if (fout <= exynos8890_dphy_timing[i].mbps * HZ_PER_MHZ)
+			break;
+	if (i == ARRAY_SIZE(exynos8890_dphy_timing) ||
+	    (i == 0 && fout <= 880 * HZ_PER_MHZ)) {
+		dev_err(dsi->dev, "no D-PHY timing for %lu bps\n", fout);
+		return -EINVAL;
+	}
+
+	pms = DSIM_PLL(p, driver_data->pll_p_offset) |
+	      DSIM_PLL(m, driver_data->pll_m_offset) |
+	      DSIM_PLL(s, driver_data->pll_s_offset);
+	samsung_dsim_write(dsi, DSIM_PLLCTRL_REG, pms);
+	writel(driver_data->reg_values[PLL_TIMER],
+	       dsi->reg_base + driver_data->plltmr_reg);
+	samsung_dsim_write(dsi, DSIM_PLLCTRL1_REG, DSIM_PLLCTRL1_EXYNOS8890);
+	samsung_dsim_write(dsi, DSIM_PLLCTRL2_REG, 0);
+
+	samsung_dsim_write(dsi, DSIM_PHYTIMING_REG,
+			   DSIM_PHYTIMING_LPX(exynos8890_dphy_timing[i].lpx) |
+			   DSIM_PHYTIMING_HS_EXIT(exynos8890_dphy_timing[i].hs_exit));
+	samsung_dsim_write(dsi, DSIM_PHYTIMING1_REG,
+			   DSIM_PHYTIMING1_CLK_PREPARE(exynos8890_dphy_timing[i].clk_prepare) |
+			   DSIM_PHYTIMING1_CLK_ZERO(exynos8890_dphy_timing[i].clk_zero) |
+			   DSIM_PHYTIMING1_CLK_POST(exynos8890_dphy_timing[i].clk_post) |
+			   DSIM_PHYTIMING1_CLK_TRAIL(exynos8890_dphy_timing[i].clk_trail));
+	samsung_dsim_write(dsi, DSIM_PHYTIMING2_REG,
+			   DSIM_PHYTIMING2_HS_PREPARE(exynos8890_dphy_timing[i].hs_prepare) |
+			   DSIM_PHYTIMING2_HS_ZERO(exynos8890_dphy_timing[i].hs_zero) |
+			   DSIM_PHYTIMING2_HS_TRAIL(exynos8890_dphy_timing[i].hs_trail));
+	/* What the vendor kernel leaves in this register. */
+	samsung_dsim_write(dsi, DSIM_PHYCTRL_REG, DSIM_PHYCTRL_VREG);
+
+	samsung_dsim_write(dsi, DSIM_INTSRC_REG, DSIM_INT_PLL_STABLE);
+	samsung_dsim_write(dsi, DSIM_PLLCTRL_REG, pms | DSIM_PLL_EN);
+	if (readl_poll_timeout(dsi->reg_base +
+			       driver_data->reg_ofs[DSIM_LINK_STATUS_REG], reg,
+			       reg & BIT(driver_data->pll_stable_bit), 10, 3000)) {
+		dev_err(dsi->dev, "PLL failed to stabilize\n");
+		return -ETIMEDOUT;
+	}
+
+	dsi->hs_clock = fout;
+
+	return 0;
+}
+
+/* The stop sequence of the vendor kernel. */
+static void samsung_dsim_exynos8890_stop(struct samsung_dsim *dsi)
+{
+	const struct samsung_dsim_driver_data *driver_data = dsi->driver_data;
+	u32 reg;
+
+	samsung_dsim_write(dsi, DSIM_INTMSK_REG, ~0);
+
+	reg = samsung_dsim_read(dsi, DSIM_SFRCTRL_REG);
+	reg &= ~DSIM_SFR_CTRL_STAND_BY;
+	samsung_dsim_write(dsi, DSIM_SFRCTRL_REG, reg);
+
+	reg = samsung_dsim_read(dsi, DSIM_CLKCTRL_REG);
+	reg &= ~BIT(driver_data->tx_req_hsclk_bit);
+	samsung_dsim_write(dsi, DSIM_CLKCTRL_REG, reg);
+
+	reg = samsung_dsim_read(dsi, DSIM_CONFIG_REG);
+	reg &= ~(DSIM_LANE_EN_CLK | DSIM_LANE_EN(0xf));
+	samsung_dsim_write(dsi, DSIM_CONFIG_REG, reg);
+	usleep_range(300, 400);
+
+	reg = samsung_dsim_read(dsi, DSIM_CLKCTRL_REG);
+	reg &= ~(BIT(driver_data->lane_esc_clk_bit) |
+		 DSIM_LANE_ESC_CLK_EN_DATA_MASK(driver_data->lane_esc_data_offset));
+	samsung_dsim_write(dsi, DSIM_CLKCTRL_REG, reg);
+	reg &= ~BIT(driver_data->byte_clken_bit);
+	samsung_dsim_write(dsi, DSIM_CLKCTRL_REG, reg);
+
+	samsung_dsim_write(dsi, DSIM_PLLCTRL1_REG, 0);
+	samsung_dsim_write(dsi, DSIM_PLLCTRL2_REG, 0);
+
+	reg &= ~BIT(driver_data->esc_clken_bit);
+	reg |= DSIM_ESC_PRESCALER(0xff);
+	samsung_dsim_write(dsi, DSIM_CLKCTRL_REG, reg);
+
+	reg = samsung_dsim_read(dsi, DSIM_PLLCTRL_REG);
+	reg &= ~DSIM_PLL_EN;
+	samsung_dsim_write(dsi, DSIM_PLLCTRL_REG, reg);
+
+	samsung_dsim_write(dsi, DSIM_SWRST_REG, DSIM_SWRST);
+	if (readl_poll_timeout(dsi->reg_base +
+			       driver_data->reg_ofs[DSIM_SWRST_REG], reg,
+			       !(reg & DSIM_SWRST), 10, 10000))
+		dev_err(dsi->dev, "timeout waiting for reset\n");
+}
+
+/*
+ * The Exynos 8890 as the vendor kernel brings it up for a command mode
+ * panel: PLL and D-PHY timing, lanes, then the link configuration, and only
+ * after the lanes have been in the stop state for a while the HS clock.
+ */
+static int samsung_dsim_exynos8890_init(struct samsung_dsim *dsi)
+{
+	const struct samsung_dsim_driver_data *driver_data = dsi->driver_data;
+	const struct drm_display_mode *m = &dsi->mode;
+	unsigned int lanes_mask = BIT(dsi->lanes) - 1;
+	unsigned int hs_mhz, esc_div;
+	u32 reg;
+	int ret;
+
+	if (dsi->mode_flags & MIPI_DSI_MODE_VIDEO)
+		return -EINVAL;
+
+	/*
+	 * A link which the boot loader left up, which the vendor kernel
+	 * recognises by these two bits, runs with a configuration of the
+	 * boot loader's own. Take it down like at the end of a session and
+	 * bring it up from the start; the panel is restarted after that.
+	 */
+	reg = samsung_dsim_read(dsi, DSIM_CLKCTRL_REG);
+	if ((reg & BIT(driver_data->tx_req_hsclk_bit)) &&
+	    (samsung_dsim_read(dsi, DSIM_LINK_STATUS_REG) &
+	     BIT(driver_data->pll_stable_bit))) {
+		dev_info(dsi->dev, "the boot loader left the link up, restarting it\n");
+		samsung_dsim_exynos8890_stop(dsi);
+	}
+
+	samsung_dsim_enable_irq(dsi);
+
+	ret = samsung_dsim_exynos8890_set_pll(dsi);
+	if (ret)
+		goto err_disable_irq;
+
+	reg = samsung_dsim_read(dsi, DSIM_CONFIG_REG);
+	reg |= DSIM_LANE_EN_CLK | DSIM_LANE_EN(lanes_mask);
+	samsung_dsim_write(dsi, DSIM_CONFIG_REG, reg);
+	usleep_range(300, 400);
+	if (readl_poll_timeout(dsi->reg_base +
+			       driver_data->reg_ofs[DSIM_DPHY_STATUS_REG], reg,
+			       (reg & DSIM_STOP_STATE_DAT(lanes_mask)) &&
+			       (reg & (DSIM_STOP_STATE_CLK | DSIM_TX_READY_HS_CLK)),
+			       10, 1000)) {
+		dev_err(dsi->dev, "waiting for bus lanes timed out\n");
+		ret = -ETIMEDOUT;
+		goto err_disable_irq;
+	}
+
+	esc_div = DIV_ROUND_UP(dsi->hs_clock / 8, dsi->esc_clk_rate);
+	reg = samsung_dsim_read(dsi, DSIM_CLKCTRL_REG);
+	reg &= ~DSIM_ESC_PRESCALER_MASK;
+	reg |= DSIM_ESC_PRESCALER(esc_div) | BIT(driver_data->esc_clken_bit) |
+	       BIT(driver_data->byte_clken_bit) |
+	       BIT(driver_data->lane_esc_clk_bit) |
+	       DSIM_LANE_ESC_CLK_EN_DATA(lanes_mask,
+					 driver_data->lane_esc_data_offset);
+	samsung_dsim_write(dsi, DSIM_CLKCTRL_REG, reg);
+
+	reg = samsung_dsim_read(dsi, DSIM_CONFIG_REG);
+	reg &= ~(DSIM_NUM_OF_DATA_LANE(3) | DSIM_PER_FRAME_READ_EN |
+		 DSIM_MAIN_PIX_FORMAT_MASK | DSIM_VC_ID_MASK |
+		 BIT(driver_data->video_mode_bit) | DSIM_CPRS_EN);
+	reg |= DSIM_NUM_OF_DATA_LANE(dsi->lanes - 1) | DSIM_Q_CHANNEL_EN |
+	       DSIM_MULTI_PIX | DSIM_MAIN_PIX_FORMAT_RGB888 |
+	       DSIM_NON_CONTINUOUS_CLKLANE | DSIM_FLUSH_VS;
+	if (dsi->dsc)
+		reg |= DSIM_CPRS_EN;
+	samsung_dsim_write(dsi, DSIM_CONFIG_REG, reg);
+
+	samsung_dsim_write(dsi, DSIM_CMD_CONFIG_REG, 0);
+
+	reg = samsung_dsim_read(dsi, DSIM_ESCMODE_REG);
+	reg &= ~DSIM_STOP_STATE_CNT_MASK;
+	reg |= DSIM_STOP_STATE_CNT(driver_data->reg_values[STOP_STATE_CNT]);
+	samsung_dsim_write(dsi, DSIM_ESCMODE_REG, reg);
+
+	samsung_dsim_write(dsi, DSIM_MDRESOL_REG,
+			   DSIM_MAIN_HRESOL(samsung_dsim_hresol(dsi), 12) |
+			   DSIM_MAIN_VRESOL(m->vdisplay, 12));
+	samsung_dsim_write(dsi, DSIM_MVPORCH_REG,
+			   DSIM_MAIN_VBP(m->vtotal - m->vsync_end));
+	samsung_dsim_write(dsi, DSIM_MHPORCH_REG,
+			   DSIM_MAIN_HFP(m->hsync_start - m->hdisplay));
+	samsung_dsim_write(dsi, DSIM_MSYNC_REG,
+			   DSIM_MAIN_VSA(m->vsync_end - m->vsync_start,
+					 driver_data->main_vsa_offset) |
+			   DSIM_MAIN_HSA(m->hsync_end - m->hsync_start));
+
+	reg = samsung_dsim_read(dsi, DSIM_SFRCTRL_REG);
+	reg &= ~DSIM_SFR_CTRL_SHADOW_EN;
+	samsung_dsim_write(dsi, DSIM_SFRCTRL_REG, reg);
+
+	/* When to expect the tearing effect signal; from the vendor kernel. */
+	hs_mhz = dsi->hs_clock / HZ_PER_MHZ;
+	samsung_dsim_write(dsi, DSIM_CMD_TE_CTRL0_REG,
+			   DSIM_CMD_TE_HI(m->hdisplay * 2 * 3 / 100) |
+			   DSIM_CMD_TE_LO((m->vsync_start - m->vdisplay) *
+					  m->hdisplay * 3 / 100));
+	samsung_dsim_write(dsi, DSIM_CMD_TE_CTRL1_REG,
+			   DSIM_CMD_TE_HI(hs_mhz * 158 / 8) |
+			   DSIM_CMD_TE_LO(hs_mhz * 180 / 8));
+
+	samsung_dsim_write(dsi, DSIM_TIMEOUT_REG,
+			   DSIM_BTA_TIMEOUT(0xff) | DSIM_LPDR_TIMEOUT(0xffff));
+	samsung_dsim_write(dsi, DSIM_TIMEOUT1_REG, 0x3f);
+
+	if (dsi->dsc) {
+		samsung_dsim_write(dsi, DSIM_CPRS_CTRL_REG,
+				   DSIM_CPRS_NUM_OF_SLICE(dsi->dsc->slice_count) |
+				   DSIM_CPRS_MULTI_SLICE_PACKET);
+		reg = DSIM_SLICE_SIZE_ODD(dsi->dsc->slice_width) |
+		      DSIM_SLICE_SIZE_EVEN(dsi->dsc->slice_width);
+		samsung_dsim_write(dsi, DSIM_SLICE01_REG, reg);
+		samsung_dsim_write(dsi, DSIM_SLICE23_REG, reg);
+	}
+
+	/*
+	 * The vendor kernel resets the panel at this point, which keeps the
+	 * lanes in the stop state for 20 ms before the HS clock starts.
+	 */
+	usleep_range(20000, 21000);
+
+	reg = samsung_dsim_read(dsi, DSIM_CLKCTRL_REG);
+	reg |= BIT(driver_data->tx_req_hsclk_bit);
+	samsung_dsim_write(dsi, DSIM_CLKCTRL_REG, reg);
+
+	reg = samsung_dsim_read(dsi, DSIM_SFRCTRL_REG);
+	reg |= DSIM_SFR_CTRL_STAND_BY;
+	samsung_dsim_write(dsi, DSIM_SFRCTRL_REG, reg);
+
+	samsung_dsim_exynos8890_unmask_irq(dsi);
+
+	dsi->state |= DSIM_STATE_INITIALIZED;
+
+	return 0;
+
+err_disable_irq:
+	samsung_dsim_disable_irq(dsi);
+	return ret;
+}
+
 static int samsung_dsim_init(struct samsung_dsim *dsi)
 {
 	const struct samsung_dsim_driver_data *driver_data = dsi->driver_data;
 
 	if (dsi->state & DSIM_STATE_INITIALIZED)
 		return 0;
+
+	if (dsi->plat_data->hw_type == DSIM_TYPE_EXYNOS8890)
+		return samsung_dsim_exynos8890_init(dsi);
 
 	samsung_dsim_reset(dsi);
 	samsung_dsim_enable_irq(dsi);
@@ -1975,6 +2398,7 @@ of_find_panel_or_bridge:
 	dsi->lanes = device->lanes;
 	dsi->format = device->format;
 	dsi->mode_flags = device->mode_flags;
+	dsi->dsc = device->dsc;
 
 	return 0;
 
@@ -2232,7 +2656,10 @@ static int samsung_dsim_suspend(struct device *dev)
 	if (dsi->state & DSIM_STATE_INITIALIZED) {
 		dsi->state &= ~DSIM_STATE_INITIALIZED;
 
-		samsung_dsim_disable_clock(dsi);
+		if (dsi->plat_data->hw_type == DSIM_TYPE_EXYNOS8890)
+			samsung_dsim_exynos8890_stop(dsi);
+		else
+			samsung_dsim_disable_clock(dsi);
 
 		samsung_dsim_disable_irq(dsi);
 	}
