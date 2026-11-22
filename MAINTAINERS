@@ -15374,6 +15374,12 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/regulator/maxim,max77838.yaml
 F:	drivers/regulator/max77838-regulator.c
 
+MAXIM MAX77854 PMIC DRIVERS
+M:	Wilson Ying <wilson@exynos-theseus.org>
+L:	linux-kernel@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/extcon/maxim,max77854-muic.yaml
+
 MAXIM MAX77976 BATTERY CHARGER
 M:	Luca Ceresoli <luca@lucaceresoli.net>
 S:	Supported
