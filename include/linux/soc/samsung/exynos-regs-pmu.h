@@ -670,6 +670,9 @@
 #define EXYNOS7870_MIPI_PHY_CONTROL1				(0x0714)
 #define EXYNOS7870_MIPI_PHY_CONTROL2				(0x0734)
 
+/* For Exynos8890 */
+#define EXYNOS8890_MIPI_PHY_M4S4_CONTROL			(0x070c)
+
 /* For Tensor GS101 */
 /* PMU ALIVE */
 #define GS101_SYSIP_DAT0					(0x810)
