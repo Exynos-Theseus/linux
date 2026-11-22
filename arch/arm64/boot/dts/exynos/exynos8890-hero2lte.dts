@@ -47,7 +47,11 @@
 			stride = <(1440 * 4)>;
 			format = "a8r8g8b8";
 
-			/* required until there is a display driver */
+			/*
+			 * The panel supplies, 1.8 V and 3.0 V. The panel driver
+			 * takes them over when the DRM driver replaces this
+			 * frame buffer.
+			 */
 			vci-supply = <&max77838_ldo1>;
 			vdd3-supply = <&max77838_ldo3>;
 		};
@@ -126,6 +130,30 @@
 			reg = <0x0 0xfc000000 0x1c00000>;
 			no-map;
 		};
+	};
+};
+
+&decon {
+	pinctrl-0 = <&decon_te>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&dsi {
+	/* 26 MHz reference, P = 1, M = 69, S = 1 */
+	samsung,burst-clock-frequency = <897000000>;
+	samsung,esc-clock-frequency = <20000000>;
+	samsung,pll-clock-frequency = <26000000>;
+	status = "okay";
+
+	panel@0 {
+		compatible = "samsung,s6e3hf4";
+		reg = <0>;
+		vdd3-supply = <&max77838_ldo1>;
+		vci-supply = <&max77838_ldo3>;
+		reset-gpios = <&gpi2 0 GPIO_ACTIVE_LOW>;
+		enable-gpios = <&gpd0 4 GPIO_ACTIVE_HIGH>;
+		te-gpios = <&gpb0 0 GPIO_ACTIVE_HIGH>;
 	};
 };
 
@@ -807,6 +835,14 @@
 		samsung,pin-function = <EXYNOS_PIN_FUNC_INPUT>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
 		samsung,pins = "gpi2-6";
+	};
+};
+
+&pinctrl_peric0 {
+	/* the tearing effect signal of the panel as the trigger of the DECON */
+	decon_te: decon-te-pins {
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pins = "gpb0-1";
 	};
 };
 
