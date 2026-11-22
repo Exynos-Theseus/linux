@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/input/maxim,max77854-haptic.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Maxim MAX77854 haptic motor driver
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description: |
+  The haptic motor driver of the Maxim MAX77854 companion power management IC
+  drives a linear resonant actuator from a PWM signal. The motor is driven at
+  the frequency of the PWM signal divided by 128. The duty cycle of the PWM
+  signal sets the strength: half the period is no drive at all.
+
+  This is a sub-device of the top level block of the chip, see
+  Documentation/devicetree/bindings/mfd/maxim,max77854.yaml.
+
+properties:
+  compatible:
+    const: maxim,max77854-haptic
+
+  haptic-supply:
+    description: Power supply of the motor.
+
+  pwms:
+    maxItems: 1
+
+  maxim,max-duty-cycle-ns:
+    description:
+      Longest high time of the PWM signal, which is what the motor gets at
+      full strength. Not shorter than half the period of the PWM signal and
+      not longer than the period.
+
+required:
+  - compatible
+  - haptic-supply
+  - pwms
+  - maxim,max-duty-cycle-ns
+
+additionalProperties: false
+
+examples:
+  - |
+    haptic {
+        compatible = "maxim,max77854-haptic";
+        haptic-supply = <&ldo34_reg>;
+        pwms = <&pwm 1 37820 0>;
+        maxim,max-duty-cycle-ns = <32850>;
+    };
