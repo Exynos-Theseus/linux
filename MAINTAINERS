@@ -20168,6 +20168,13 @@ S:	Maintained
 F:	include/linux/delayacct.h
 F:	kernel/delayacct.c
 
+SAMSUNG S2MPB02 PMIC DRIVERS
+M:	Wilson Ying <wilson@exynos-theseus.org>
+L:	linux-kernel@vger.kernel.org
+L:	linux-samsung-soc@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/mfd/samsung,s2mpb02-pmic.yaml
+
 TASK DELAY MONITORING TOOLS
 M:	Andrew Morton <akpm@linux-foundation.org>
 M:	Wang Yaxin <wang.yaxin@zte.com.cn>

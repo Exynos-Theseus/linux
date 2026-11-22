@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/samsung,s2mpb02-pmic.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung S2MPB02 Power Management IC
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description: |
+  The S2MPB02 is a sub-PMIC for the cameras and some other peripherals of
+  smart phones. It provides 18 LDO regulators, two buck converters and one
+  buck-boost converter, together with current drivers for a camera flash, a
+  torch and an infrared LED.
+
+  Only the regulators are described so far.
+
+properties:
+  compatible:
+    const: samsung,s2mpb02-pmic
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  regulators:
+    type: object
+    additionalProperties: false
+
+    patternProperties:
+      "^(buck[12]|buckboost|ldo([1-9]|1[0-8]))$":
+        type: object
+        $ref: /schemas/regulator/regulator.yaml#
+        unevaluatedProperties: false
+
+required:
+  - compatible
+  - reg
+  - regulators
+
+additionalProperties: false
+
+examples:
+  - |
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        pmic@59 {
+            compatible = "samsung,s2mpb02-pmic";
+            reg = <0x59>;
+
+            regulators {
+                buck1 {
+                    regulator-name = "VDD_1P3_EXT";
+                    regulator-min-microvolt = <1300000>;
+                    regulator-max-microvolt = <1300000>;
+                    regulator-always-on;
+                    regulator-boot-on;
+                };
+
+                buckboost {
+                    regulator-min-microvolt = <2600000>;
+                    regulator-max-microvolt = <4000000>;
+                    regulator-always-on;
+                    regulator-boot-on;
+                };
+
+                ldo3 {
+                    regulator-name = "VDDD_1.2V_CAM";
+                    regulator-min-microvolt = <1000000>;
+                    regulator-max-microvolt = <1200000>;
+                };
+
+                ldo18 {
+                    regulator-name = "vmmc";
+                    regulator-min-microvolt = <2800000>;
+                    regulator-max-microvolt = <2800000>;
+                };
+            };
+        };
+    };
