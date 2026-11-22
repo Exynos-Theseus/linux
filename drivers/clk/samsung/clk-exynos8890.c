@@ -4699,18 +4699,21 @@ PNAME(disp0_mux_aclk_disp0_1_400_p)			= { "mout_disp0_aclk_disp0_0_400_user",
 							    "mout_disp0_aclk_disp0_1_400_user" };
 PNAME(disp0_mux_sclk_disp0_decon0_eclk0_p)		= {
 	"mout_disp0_sclk_disp0_decon0_eclk0_user",
+	"none",
 	"mout_disp0_disp_pll",
 	"mout_disp0_phyclk_mipidphy0_bitclkdiv2_user",
 	"mout_disp0_phyclk_mipidphy1_bitclkdiv2_user",
 	"mout_disp0_phyclk_mipidphy2_bitclkdiv2_user" };
 PNAME(disp0_mux_sclk_disp0_decon0_vclk0_p)		= {
 	"mout_disp0_sclk_disp0_decon0_vclk0_user",
+	"none",
 	"mout_disp0_disp_pll",
 	"mout_disp0_phyclk_mipidphy0_bitclkdiv2_user",
 	"mout_disp0_phyclk_mipidphy1_bitclkdiv2_user",
 	"mout_disp0_phyclk_mipidphy2_bitclkdiv2_user" };
 PNAME(disp0_mux_sclk_disp0_decon0_vclk1_p)		= {
 	"mout_disp0_sclk_disp0_decon0_vclk1_user",
+	"none",
 	"mout_disp0_disp_pll",
 	"mout_disp0_phyclk_mipidphy0_bitclkdiv2_user",
 	"mout_disp0_phyclk_mipidphy1_bitclkdiv2_user",
