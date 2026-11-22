@@ -26,6 +26,19 @@ config LEDS_KTD202X
 	  To compile this driver as a module, choose M here: the module
 	  will be called leds-ktd202x.
 
+config LEDS_MAX77854
+	tristate "LED support for the Maxim MAX77854 PMIC"
+	depends on MFD_MAX77854
+	select REGMAP_I2C
+	help
+	  This option enables support for the RGB LED driver of the Maxim
+	  MAX77854 companion PMIC. It has four current sinks with an 8 bit
+	  current setting each and a common blink timer, and is used as the
+	  notification LED of phones.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called leds-max77854.
+
 config LEDS_NCP5623
 	tristate "LED support for NCP5623"
 	depends on I2C
