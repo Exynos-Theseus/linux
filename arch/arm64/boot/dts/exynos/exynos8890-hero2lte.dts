@@ -128,6 +128,48 @@
 	};
 };
 
+&hsi2c_1 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	/*
+	 * The MAX77854 answers on four addresses. The interrupts of the fuel
+	 * gauge and of the charger (sources 2 and 0 of the PMIC) are left out
+	 * until they have been seen working on the board.
+	 */
+	muic: muic@25 {
+		compatible = "maxim,max77854-muic";
+		reg = <0x25>;
+		interrupt-parent = <&max77854>;
+		interrupts = <3>;
+	};
+
+	fuel-gauge@36 {
+		compatible = "maxim,max77854-battery";
+		reg = <0x36>;
+		power-supplies = <&max77854_charger>;
+		shunt-resistor-micro-ohms = <10000>;
+	};
+
+	max77854: pmic@66 {
+		compatible = "maxim,max77854";
+		reg = <0x66>;
+		interrupt-parent = <&gpa1>;
+		interrupts = <6 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&if_pmic_irq>;
+		wakeup-source;
+	};
+
+	max77854_charger: charger@69 {
+		compatible = "maxim,max77854-charger";
+		reg = <0x69>;
+	};
+};
+
 &hsi2c_10 {
 	#address-cells = <1>;
 	#size-cells = <0>;
@@ -680,6 +722,13 @@
 		samsung,pins = "gpa0-5";
 	};
 
+	if_pmic_irq: if-pmic-irq-pins {
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pins = "gpa1-6";
+	};
+
 	pmic_irq: pmic-irq-pins {
 		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV4>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
@@ -729,7 +778,7 @@
 };
 
 &usbdrd30_phy {
-	/* TODO: connect with the MUIC (MAX77854) */
+	/* TODO: follow the MUIC (extcon) once it has been tested on the board */
 	status = "okay";
 };
 
