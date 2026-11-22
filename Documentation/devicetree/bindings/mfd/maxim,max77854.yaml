@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/maxim,max77854.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Maxim MAX77854 Companion Power Management IC
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description: |
+  The Maxim MAX77854 is a companion power management IC for phones. It
+  contains a micro-USB interface controller (MUIC), a battery charger, a fuel
+  gauge, a haptic motor driver, an RGB LED driver and two SAFEOUT LDOs.
+
+  The chip answers on several I2C addresses. This binding describes the top
+  level block. The MUIC, the fuel gauge and the charger have addresses and
+  bindings of their own, see
+  Documentation/devicetree/bindings/extcon/maxim,max77854-muic.yaml,
+  Documentation/devicetree/bindings/power/supply/maxim,max17042.yaml and
+  Documentation/devicetree/bindings/power/supply/maxim,max77854-charger.yaml.
+  All blocks share the interrupt line of the chip, which the top level block
+  demultiplexes.
+
+properties:
+  compatible:
+    const: maxim,max77854
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  interrupt-controller: true
+
+  '#interrupt-cells':
+    const: 1
+    description: |
+      The cell is the interrupt source:
+        0 - charger
+        1 - top level block
+        2 - fuel gauge
+        3 - MUIC
+
+  wakeup-source: true
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - interrupt-controller
+  - '#interrupt-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        pmic@66 {
+            compatible = "maxim,max77854";
+            reg = <0x66>;
+            interrupt-parent = <&gpa1>;
+            interrupts = <6 IRQ_TYPE_LEVEL_LOW>;
+            interrupt-controller;
+            #interrupt-cells = <1>;
+            wakeup-source;
+        };
+    };

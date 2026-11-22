@@ -15379,6 +15379,7 @@ M:	Wilson Ying <wilson@exynos-theseus.org>
 L:	linux-kernel@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/extcon/maxim,max77854-muic.yaml
+F:	Documentation/devicetree/bindings/mfd/maxim,max77854.yaml
 F:	Documentation/devicetree/bindings/power/supply/maxim,max77854-charger.yaml
 
 MAXIM MAX77976 BATTERY CHARGER
