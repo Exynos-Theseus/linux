@@ -1036,6 +1036,7 @@ config MFD_MAX77759
 config MFD_MAX77854
 	tristate "Maxim MAX77854 companion PMIC support"
 	depends on I2C
+	select MFD_CORE
 	select REGMAP_I2C
 	select REGMAP_IRQ
 	help

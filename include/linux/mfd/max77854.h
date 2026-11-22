@@ -39,6 +39,34 @@
 #define MAX77854_PMICREV_REVISION		GENMASK(2, 0)
 #define MAX77854_PMICREV_VERSION		GENMASK(7, 3)
 
+/* MAINCTRL1: the low half configures the manual reset, the top bit the bias */
+#define MAX77854_MAINCTRL1_MRDBTMER		GENMASK(2, 0)
+#define MAX77854_MAINCTRL1_MREN			BIT(3)
+#define MAX77854_MAINCTRL1_BIASEN		BIT(7)
+
+/* MCONFIG: haptic motor driver */
+#define MAX77854_MCONFIG_PDIV			GENMASK(1, 0)
+#define MAX77854_MCONFIG_MEN			BIT(6)
+#define MAX77854_MCONFIG_MODE_LRA		BIT(7)
+
+/* PDIV: the motor is driven at the frequency of the PWM input divided by 128 */
+#define MAX77854_MCONFIG_PDIV_128		2
+
+/* LEDEN: two bits for each of the four LED current sinks */
+#define MAX77854_LED_NUM			4
+#define MAX77854_LEDEN_MODE(led)		(GENMASK(1, 0) << (2 * (led)))
+#define MAX77854_LED_MODE_OFF			0
+#define MAX77854_LED_MODE_ON			1
+#define MAX77854_LED_MODE_BLINK			2
+
+/* LEDRMP: ramp times, one setting for all LEDs */
+#define MAX77854_LEDRMP_DOWN			GENMASK(3, 0)
+#define MAX77854_LEDRMP_UP			GENMASK(7, 4)
+
+/* LEDBLNK: blink times, one setting for all LEDs */
+#define MAX77854_LEDBLNK_OFF			GENMASK(3, 0)
+#define MAX77854_LEDBLNK_ON			GENMASK(7, 4)
+
 /* INTSRC and INTSRC_MASK: one bit per block, a set mask bit disables the source */
 #define MAX77854_INTSRC_CHG			BIT(0)
 #define MAX77854_INTSRC_TOP			BIT(1)

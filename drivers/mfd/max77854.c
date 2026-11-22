@@ -8,12 +8,16 @@
  * of their own and are separate I2C devices. What they share with the top level
  * block is the interrupt line: INTSRC tells which block raised it. This driver
  * owns the top level block and distributes the interrupt.
+ *
+ * The haptic motor driver and the RGB LED driver have their registers at the
+ * address of the top level block and are sub-devices of it.
  */
 
 #include <linux/bitfield.h>
 #include <linux/device.h>
 #include <linux/i2c.h>
 #include <linux/interrupt.h>
+#include <linux/mfd/core.h>
 #include <linux/mfd/max77854.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
@@ -34,8 +38,9 @@ static const struct regmap_range max77854_readable_ranges[] = {
 };
 
 /*
- * Only what this driver needs is writable. The haptic, LED and SAFEOUT
- * registers are opened up together with the drivers that use them.
+ * Only what this driver needs is writable. The haptic and LED drivers have
+ * register maps of their own, limited to their registers. Nothing writes the
+ * SAFEOUT register.
  */
 static const struct regmap_range max77854_writable_ranges[] = {
 	regmap_reg_range(MAX77854_PMIC_REG_INTSRC_MASK, MAX77854_PMIC_REG_INTSRC_MASK),
@@ -91,6 +96,11 @@ static const struct regmap_irq_chip max77854_irq_chip = {
 	.num_irqs = ARRAY_SIZE(max77854_irqs),
 };
 
+static const struct mfd_cell max77854_cells[] = {
+	MFD_CELL_OF("max77854-haptic", NULL, NULL, 0, 0, "maxim,max77854-haptic"),
+	MFD_CELL_OF("max77854-rgb", NULL, NULL, 0, 0, "maxim,max77854-rgb"),
+};
+
 static int max77854_probe(struct i2c_client *i2c)
 {
 	struct device *dev = &i2c->dev;
@@ -123,6 +133,11 @@ static int max77854_probe(struct i2c_client *i2c)
 				       &max77854_irq_chip, &irq_data);
 	if (ret)
 		return dev_err_probe(dev, ret, "Failed to add the interrupt controller\n");
+
+	ret = devm_mfd_add_devices(dev, PLATFORM_DEVID_NONE, max77854_cells,
+				   ARRAY_SIZE(max77854_cells), NULL, 0, NULL);
+	if (ret)
+		return dev_err_probe(dev, ret, "Failed to add the sub-devices\n");
 
 	return 0;
 }
