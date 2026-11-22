@@ -6334,11 +6334,11 @@ static const unsigned long fsys1_clk_regs[] __initconst = {
 };
 
 static const struct samsung_pll_rate_table pcie_pll_rates[] __initconst = {
-	PLL_36XX_RATE(26 * MHZ, 100000000U, 800, 13, 4, 0),
+	PLL_35XX_RATE(26 * MHZ, 100000000U, 800, 13, 4),
 };
 
 static const struct samsung_pll_clock fsys1_pll_clks[] __initconst = {
-	PLL(pll_1431x, CLK_FOUT_PCIE_PLL, "fout_pcie_pll", "oscclk",
+	PLL(pll_141xx, CLK_FOUT_PCIE_PLL, "fout_pcie_pll", "oscclk",
 	    PCIE_PLL_LOCK, PCIE_PLL_CON0, pcie_pll_rates),
 };
 
