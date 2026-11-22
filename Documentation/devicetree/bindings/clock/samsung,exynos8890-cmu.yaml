@@ -274,7 +274,6 @@ allOf:
             - description: CMU_FSYS1 UFS UNIPRO20 clock (from CMU_TOP)
             - description: CMU_FSYS1 UFS UNIPRO config clock (from CMU_TOP)
             - description: CMU_FSYS1 PCIe PHY clock (from CMU_TOP)
-            - description: CMU_FSYS1 PCIe PLL clock (from CMU_TOP)
 
         clock-names:
           items:
@@ -284,7 +283,6 @@ allOf:
             - const: unipro20
             - const: unipro_cfg
             - const: pcie_phy
-            - const: pcie_pll
 
   - if:
       properties:
