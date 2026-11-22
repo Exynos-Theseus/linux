@@ -2863,6 +2863,8 @@ M:	Wilson Ying <wilson@exynos-theseus.org>
 L:	dri-devel@lists.freedesktop.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/display/samsung/samsung,exynos8890-decon.yaml
+F:	drivers/gpu/drm/exynos/exynos8890_drm_decon.c
+F:	drivers/gpu/drm/exynos/regs-decon8890.h
 
 DRM DRIVER FOR SAMSUNG S6E3HF4 PANELS
 M:	Wilson Ying <wilson@exynos-theseus.org>

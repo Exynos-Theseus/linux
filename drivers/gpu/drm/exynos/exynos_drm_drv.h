@@ -260,6 +260,7 @@ static inline int exynos_drm_check_fimc_device(struct device *dev)
 
 extern struct platform_driver fimd_driver;
 extern struct platform_driver exynos5433_decon_driver;
+extern struct platform_driver exynos8890_decon_driver;
 extern struct platform_driver decon_driver;
 extern struct platform_driver dp_driver;
 extern struct platform_driver dsi_driver;
