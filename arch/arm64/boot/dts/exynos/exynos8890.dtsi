@@ -558,7 +558,7 @@
 			reg = <0x14800000 0x8000>;
 			#clock-cells = <1>;
 			clocks = <&oscclk>,
-				 <&cmu_top CLK_GOUT_TOP_ACLK_BUS0_528>,
+				 <&cmu_top CLK_GOUT_TOP_ACLK_BUS1_528>,
 				 <&cmu_top CLK_GOUT_TOP_PCLK_BUS1_132>;
 			clock-names = "oscclk", "528", "132";
 		};
@@ -961,10 +961,9 @@
 				 <&cmu_top CLK_GOUT_TOP_SCLK_FSYS1_MMC2>,
 				 <&cmu_top CLK_GOUT_TOP_SCLK_FSYS1_UFSUNIPRO20>,
 				 <&cmu_top CLK_GOUT_TOP_SCLK_FSYS1_UFSUNIPRO_CFG>,
-				 <&cmu_top CLK_GOUT_TOP_SCLK_FSYS1_PCIE_PHY>,
-				 <&cmu_top CLK_FOUT_PCIE_PLL>;
+				 <&cmu_top CLK_GOUT_TOP_SCLK_FSYS1_PCIE_PHY>;
 			clock-names = "oscclk", "200", "mmc2", "unipro20",
-				      "unipro_cfg", "pcie_phy", "pcie_pll";
+				      "unipro_cfg", "pcie_phy";
 		};
 
 		mmc: mmc@15740000 {
