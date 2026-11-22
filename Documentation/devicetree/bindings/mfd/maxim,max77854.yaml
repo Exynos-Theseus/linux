@@ -46,6 +46,12 @@ properties:
 
   wakeup-source: true
 
+  haptic:
+    $ref: /schemas/input/maxim,max77854-haptic.yaml#
+
+  leds:
+    $ref: /schemas/leds/maxim,max77854-rgb.yaml#
+
 required:
   - compatible
   - reg
@@ -58,6 +64,7 @@ additionalProperties: false
 examples:
   - |
     #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/leds/common.h>
 
     i2c {
         #address-cells = <1>;
@@ -71,5 +78,41 @@ examples:
             interrupt-controller;
             #interrupt-cells = <1>;
             wakeup-source;
+
+            haptic {
+                compatible = "maxim,max77854-haptic";
+                haptic-supply = <&ldo34_reg>;
+                pwms = <&pwm 1 37820 0>;
+                maxim,max-duty-cycle-ns = <32850>;
+            };
+
+            leds {
+                compatible = "maxim,max77854-rgb";
+
+                multi-led {
+                    color = <LED_COLOR_ID_RGB>;
+                    function = LED_FUNCTION_STATUS;
+                    #address-cells = <1>;
+                    #size-cells = <0>;
+
+                    led@1 {
+                        reg = <1>;
+                        color = <LED_COLOR_ID_RED>;
+                        max-brightness = <10>;
+                    };
+
+                    led@2 {
+                        reg = <2>;
+                        color = <LED_COLOR_ID_GREEN>;
+                        max-brightness = <4>;
+                    };
+
+                    led@3 {
+                        reg = <3>;
+                        color = <LED_COLOR_ID_BLUE>;
+                        max-brightness = <21>;
+                    };
+                };
+            };
         };
     };
