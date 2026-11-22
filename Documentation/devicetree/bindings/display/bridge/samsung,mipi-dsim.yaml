@@ -25,6 +25,7 @@ properties:
           - samsung,exynos5422-mipi-dsi
           - samsung,exynos5433-mipi-dsi
           - samsung,exynos7870-mipi-dsi
+          - samsung,exynos8890-mipi-dsi
           - fsl,imx8mm-mipi-dsim
           - fsl,imx8mp-mipi-dsim
       - items:
@@ -170,6 +171,28 @@ allOf:
 
       required:
         - ports
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: samsung,exynos8890-mipi-dsi
+
+    then:
+      properties:
+        clocks:
+          minItems: 3
+          maxItems: 3
+
+        clock-names:
+          items:
+            - const: bus
+            - const: byte
+            - const: esc
+
+      required:
+        - samsung,burst-clock-frequency
+        - samsung,pll-clock-frequency
 
   - if:
       properties:
