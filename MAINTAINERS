@@ -20174,6 +20174,7 @@ L:	linux-kernel@vger.kernel.org
 L:	linux-samsung-soc@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/mfd/samsung,s2mpb02-pmic.yaml
+F:	include/linux/mfd/samsung/s2mpb02.h
 
 TASK DELAY MONITORING TOOLS
 M:	Andrew Morton <akpm@linux-foundation.org>

@@ -306,6 +306,7 @@ int sec_irq_init(struct sec_pmic_dev *sec_pmic)
 		sec_irq_chip = &s5m8767_irq_chip;
 		break;
 	case S2DOS05:
+	case S2MPB02:
 		return 0;
 	case S2MPA01:
 		sec_irq_chip = &s2mps14_irq_chip;
