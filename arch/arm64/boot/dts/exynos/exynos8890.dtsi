@@ -510,7 +510,7 @@
 			compatible = "samsung,exynos8890-pwm",
 				     "samsung,exynos4210-pwm";
 			reg = <0x136c0000 0x100>;
-			clocks = <&cmu_peric0 CLK_GOUT_PERIC0_PCLK_PWM>;
+			clocks = <&cmu_peric0 CLK_GOUT_PERIC0_SCLK_PWM>;
 			clock-names = "timers";
 			#pwm-cells = <3>;
 			samsung,pwm-outputs = <0>, <1>, <2>, <3>;
