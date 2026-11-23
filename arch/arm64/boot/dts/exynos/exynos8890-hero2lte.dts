@@ -90,6 +90,42 @@
 		};
 	};
 
+	/*
+	 * The touch keys below the display. The board is built with one of two
+	 * controllers, which share the supply and the interrupt line: the pins
+	 * common to both are configured here. SUB_DET (GPA3[0]) is low when the
+	 * sub board with the keys is attached.
+	 */
+	i2c-touchkey {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gpe5 2 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gpe5 3 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		pinctrl-0 = <&touchkey_i2c &touchkey_int &sub_det>;
+		pinctrl-names = "default";
+
+		touchkey@20 {
+			compatible = "abov,mc96ft16xx";
+			reg = <0x20>;
+			interrupt-parent = <&gpa0>;
+			interrupts = <0 IRQ_TYPE_EDGE_FALLING>;
+			vdd-supply = <&s2mpb02_ldo16>;
+			linux,keycodes = <KEY_APPSELECT KEY_BACK>;
+		};
+
+		touchkey@40 {
+			compatible = "cypress,hero-touchkey";
+			reg = <0x40>;
+			interrupt-parent = <&gpa0>;
+			interrupts = <0 IRQ_TYPE_EDGE_FALLING>;
+			vcc-supply = <&s2mpb02_ldo16>;
+			linux,keycodes = <KEY_APPSELECT KEY_BACK>;
+		};
+	};
+
 	memory@80000000 {
 		device_type = "memory";
 		reg = <0x0 0x80000000 0x7e400000>,
@@ -588,6 +624,40 @@
 	};
 };
 
+/*
+ * The touchscreen. The board is built with one of two controllers, which share
+ * the supplies and the interrupt line: the pins common to both are configured
+ * here. TSP_ID (GPE7[1]) is high when the Samsung controller is fitted.
+ */
+&hsi2c_7 {
+	pinctrl-0 = <&hsi2c7_bus &ts_int &tsp_id>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	touchscreen@48 {
+		compatible = "samsung,s6sa552";
+		reg = <0x48>;
+		interrupt-parent = <&gpa1>;
+		interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
+		avdd-supply = <&s2mps16_ldo33>;
+		vdd-supply = <&s2mps16_ldo32>;
+		/* The range the vendor kernel announces for this controller */
+		touchscreen-size-x = <4096>;
+		touchscreen-size-y = <4096>;
+	};
+
+	touchscreen@49 {
+		compatible = "st,fts7ad56";
+		reg = <0x49>;
+		interrupt-parent = <&gpa1>;
+		interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
+		avdd-supply = <&s2mps16_ldo33>;
+		vdd-supply = <&s2mps16_ldo32>;
+		touchscreen-size-x = <1440>;
+		touchscreen-size-y = <2560>;
+	};
+};
+
 &hsi2c_9 {
 	#address-cells = <1>;
 	#size-cells = <0>;
@@ -827,6 +897,27 @@
 		samsung,pin-val = <0>;
 		samsung,pins = "gpa3-7";
 	};
+
+	touchkey_int: touchkey-int-pins {
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pins = "gpa0-0";
+	};
+
+	ts_int: ts-int-pins {
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pins = "gpa1-0";
+	};
+
+	sub_det: sub-det-pins {
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+		samsung,pin-function = <EXYNOS_PIN_FUNC_INPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pins = "gpa3-0";
+	};
 };
 
 &pinctrl_fsys0 {
@@ -843,6 +934,22 @@
 	decon_te: decon-te-pins {
 		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
 		samsung,pins = "gpb0-1";
+	};
+};
+
+&pinctrl_peric1 {
+	touchkey_i2c: touchkey-i2c-pins {
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+		samsung,pin-function = <EXYNOS_PIN_FUNC_INPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pins = "gpe5-2", "gpe5-3";
+	};
+
+	tsp_id: tsp-id-pins {
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+		samsung,pin-function = <EXYNOS_PIN_FUNC_INPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pins = "gpe7-1";
 	};
 };
 
