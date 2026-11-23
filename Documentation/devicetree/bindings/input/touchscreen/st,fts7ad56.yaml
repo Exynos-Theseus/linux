@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/input/touchscreen/st,fts7ad56.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: STMicroelectronics FTS7AD56 touchscreen controller
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description:
+  A FingerTip S capacitive touchscreen controller with an I2C interface. It
+  has no reset line and runs the firmware stored in its internal flash.
+
+allOf:
+  - $ref: touchscreen.yaml#
+
+properties:
+  compatible:
+    const: st,fts7ad56
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  avdd-supply:
+    description: Analog supply, 3.3 V
+
+  vdd-supply:
+    description: Digital and I/O supply, 1.8 V
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - avdd-supply
+  - vdd-supply
+  - touchscreen-size-x
+  - touchscreen-size-y
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        touchscreen@49 {
+            compatible = "st,fts7ad56";
+            reg = <0x49>;
+            interrupt-parent = <&gpa1>;
+            interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
+            avdd-supply = <&ldo33_reg>;
+            vdd-supply = <&ldo32_reg>;
+            touchscreen-size-x = <1440>;
+            touchscreen-size-y = <2560>;
+        };
+    };
