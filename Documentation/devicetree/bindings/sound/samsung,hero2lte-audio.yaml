@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/samsung,hero2lte-audio.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung Galaxy S7 edge (hero2lte) audio complex with CS47L91 codec
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description:
+  The I2S0 controller of the Exynos 8890 is connected to AIF1 of a Cirrus
+  Logic CS47L91 codec, which provides the bit and frame clocks. AIF4 of the
+  codec feeds a Maxim MAX98506 speaker amplifier.
+
+allOf:
+  - $ref: sound-card-common.yaml#
+
+properties:
+  compatible:
+    const: samsung,hero2lte-audio
+
+  audio-amplifier:
+    description: Phandle to the MAX98506 amplifier.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+  audio-codec:
+    description: Phandle to the CS47L91 audio codec.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+  i2s-controller:
+    description: Phandle to the I2S0 controller.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+required:
+  - compatible
+  - audio-amplifier
+  - audio-codec
+  - audio-routing
+  - i2s-controller
+  - model
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    sound {
+        compatible = "samsung,hero2lte-audio";
+        model = "Galaxy S7 edge";
+        audio-amplifier = <&max98506>;
+        audio-codec = <&cs47l91>;
+        i2s-controller = <&i2s0>;
+        audio-routing = "HP", "HPOUT1L",
+                        "HP", "HPOUT1R",
+                        "SPK", "BE_OUT",
+                        "RCV", "HPOUT3L",
+                        "RCV", "HPOUT3R",
+                        "Main Mic", "MICBIAS2A",
+                        "IN1ARN", "Main Mic",
+                        "IN1ARP", "Main Mic";
+    };
