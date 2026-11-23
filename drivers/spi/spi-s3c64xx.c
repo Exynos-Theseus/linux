@@ -1571,6 +1571,22 @@ static const struct s3c64xx_spi_port_config exynos850_spi_port_config = {
 	.quirks		= S3C64XX_SPI_QUIRK_CS_AUTO,
 };
 
+/*
+ * Exynos 8890: every port has a 64 byte FIFO, the internal divider is 2 and
+ * there is no separate I/O clock. The vendor kernel runs the native chip
+ * select in automatic mode unless a device asks for the manual one.
+ */
+static const struct s3c64xx_spi_port_config exynos8890_spi_port_config = {
+	.fifo_depth	= 64,
+	.rx_fifomask	= GENMASK(21, 15),
+	.tx_fifomask	= GENMASK(12, 6),
+	.tx_st_done	= 25,
+	.clk_div	= 2,
+	.high_speed	= true,
+	.clk_from_cmu	= true,
+	.quirks		= S3C64XX_SPI_QUIRK_CS_AUTO,
+};
+
 static const struct s3c64xx_spi_port_config exynosautov9_spi_port_config = {
 	/* fifo_lvl_mask is deprecated. Use {rx, tx}_fifomask instead. */
 	.fifo_lvl_mask	= { 0x1ff, 0x1ff, 0x7f, 0x7f, 0x7f, 0x7f, 0x1ff, 0x7f,
@@ -1642,6 +1658,9 @@ static const struct of_device_id s3c64xx_spi_dt_match[] = {
 	},
 	{ .compatible = "samsung,exynos850-spi",
 			.data = &exynos850_spi_port_config,
+	},
+	{ .compatible = "samsung,exynos8890-spi",
+			.data = &exynos8890_spi_port_config,
 	},
 	{ .compatible = "samsung,exynosautov9-spi",
 			.data = &exynosautov9_spi_port_config,
