@@ -19835,6 +19835,13 @@ L:	linux-samsung-soc@vger.kernel.org
 S:	Maintained
 F:	drivers/pci/controller/dwc/pci-exynos.c
 
+PCI DRIVER FOR SAMSUNG EXYNOS8890
+M:	Wilson Ying <wilson@exynos-theseus.org>
+L:	linux-pci@vger.kernel.org
+L:	linux-samsung-soc@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/pci/samsung,exynos8890-pcie.yaml
+
 PCI DRIVER FOR STM32MP25
 M:	Christian Bruel <christian.bruel@foss.st.com>
 L:	linux-pci@vger.kernel.org

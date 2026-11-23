@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pci/samsung,exynos8890-pcie.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung Exynos 8890 PCIe Host Controller
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description:
+  The Exynos 8890 PCIe host controller is based on the Synopsys DesignWare
+  PCIe IP. The node also covers the PHY of the port, which is brought up
+  together with the controller, so it has more register regions and clocks
+  than the generic DesignWare binding allows.
+
+allOf:
+  - $ref: /schemas/pci/pci-host-bridge.yaml#
+
+properties:
+  compatible:
+    const: samsung,exynos8890-pcie
+
+  reg:
+    items:
+      - description: Data Bus Interface (DBI) registers.
+      - description: External Local Bus interface (ELBI) registers.
+      - description: PCIe configuration space region.
+      - description: PHY registers.
+      - description: PHY Physical Coding Sublayer (PCS) registers.
+      - description: Registers of this port in the FSYS1 system register block.
+
+  reg-names:
+    items:
+      - const: dbi
+      - const: elbi
+      - const: config
+      - const: phy
+      - const: pcs
+      - const: sysreg
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: APB clock of the controller
+      - description: DBI AXI clock
+      - description: slave AXI clock
+      - description: master AXI clock
+      - description: AHB to AXI bridge clock
+      - description: APB clock of the PCS
+      - description: APB clock of the PHY
+      - description: mux that selects the reference clock from the PHY
+      - description: mux that selects the TX clock from the PHY
+      - description: mux that selects the RX clock from the PHY
+      - description: reference clock output of the PHY
+      - description: TX clock output of the PHY
+      - description: RX clock output of the PHY
+      - description: oscillator clock, used by the muxes while the PHY is down
+
+  clock-names:
+    items:
+      - const: pclk
+      - const: dbi
+      - const: slv
+      - const: mstr
+      - const: ahb2axi
+      - const: pcs
+      - const: phy
+      - const: ref
+      - const: tx
+      - const: rx
+      - const: ref-src
+      - const: tx-src
+      - const: rx-src
+      - const: osc
+
+  samsung,pmu-syscon:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    items:
+      - items:
+          - description: phandle to the PMU system controller
+          - description: offset of the PHY control register of this port
+    description:
+      The PMU register that isolates the PHY of this port.
+
+  reset-gpios:
+    maxItems: 1
+    description: PERST# of the port
+
+  vpcie-supply:
+    description: Power supply of the device connected to the port
+
+  num-lanes:
+    const: 1
+
+  max-link-speed:
+    const: 1
+
+required:
+  - reg
+  - reg-names
+  - interrupts
+  - "#address-cells"
+  - "#size-cells"
+  - "#interrupt-cells"
+  - interrupt-map
+  - interrupt-map-mask
+  - ranges
+  - bus-range
+  - device_type
+  - num-lanes
+  - clocks
+  - clock-names
+  - samsung,pmu-syscon
+  - reset-gpios
+  - vpcie-supply
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/samsung,exynos8890-cmu.h>
+    #include <dt-bindings/gpio/gpio.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    pcie@157a0000 {
+        compatible = "samsung,exynos8890-pcie";
+        reg = <0x157a0000 0x1000>, <0x15660000 0x1000>,
+              <0x1c000000 0x1000>, <0x15630000 0x1000>,
+              <0x156f0000 0x128>, <0x15601044 0x10>;
+        reg-names = "dbi", "elbi", "config", "phy", "pcs", "sysreg";
+        interrupts = <GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&cmu_fsys1 CLK_GOUT_FSYS1_PCLK_PCIE_WIFI0>,
+                 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_PCIE_WIFI0_DBI>,
+                 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_PCIE_WIFI0_SLV>,
+                 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_PCIE_WIFI0_MSTR>,
+                 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_AHB2AXI_PCIE_WIFI0>,
+                 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_COMBO_PHY_PCS_PCLK_WIFI0>,
+                 <&cmu_fsys1 CLK_GOUT_FSYS1_PCLK_COMBO_PHY_WIFI0>,
+                 <&cmu_fsys1 CLK_MOUT_FSYS1_PHYCLK_PCIE_WIFI0_DIG_REFCLK_USER>,
+                 <&cmu_fsys1 CLK_MOUT_FSYS1_PHYCLK_PCIE_WIFI0_TX0_USER>,
+                 <&cmu_fsys1 CLK_MOUT_FSYS1_PHYCLK_PCIE_WIFI0_RX0_USER>,
+                 <&cmu_fsys1 CLK_PHYCLK_PCIE_WIFI0_DIG_REFCLK_PHY>,
+                 <&cmu_fsys1 CLK_PHYCLK_PCIE_WIFI0_TX0_PHY>,
+                 <&cmu_fsys1 CLK_PHYCLK_PCIE_WIFI0_RX0_PHY>,
+                 <&oscclk>;
+        clock-names = "pclk", "dbi", "slv", "mstr", "ahb2axi", "pcs", "phy",
+                      "ref", "tx", "rx", "ref-src", "tx-src", "rx-src", "osc";
+        samsung,pmu-syscon = <&pmu_system_controller 0x71c>;
+        reset-gpios = <&gpj1 2 GPIO_ACTIVE_LOW>;
+        vpcie-supply = <&wlan_reg_on>;
+        #address-cells = <3>;
+        #size-cells = <2>;
+        #interrupt-cells = <1>;
+        device_type = "pci";
+        bus-range = <0x00 0xff>;
+        num-lanes = <1>;
+        max-link-speed = <1>;
+        ranges = <0x81000000 0 0 0x1c001000 0 0x00010000>,
+                 <0x82000000 0 0x1c011000 0x1c011000 0 0x01feefff>;
+        interrupt-map-mask = <0 0 0 0>;
+        interrupt-map = <0 0 0 0 &gic GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH>;
+    };
+...
