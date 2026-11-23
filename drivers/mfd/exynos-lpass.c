@@ -50,18 +50,26 @@
 #define  LPASS_INTR_UART		BIT(1)
 #define  LPASS_INTR_SFR			BIT(0)
 
+/* System MMU of the audio subsystem */
+#define SYSMMU_CTRL			0x000
+#define  SYSMMU_CTRL_DISABLE		0x0
+#define SYSMMU_SIZE			0x10
+
 /**
  * struct exynos_lpass_variant - SoC specific part of the LPASS Top block
  * @ca5_intr_mask: interrupt sources routed to the audio CPU (CA5)
  * @cpu_intr_mask: interrupt sources routed to the application processor
  * @sw_resets: bits of CORE_SW_RESET to toggle on enable, in this order
  * @num_sw_resets: number of entries in @sw_resets
+ * @sysmmu_offset: distance from the Top block to the System MMU that has to
+ *		   be put into bypass, 0 if there is nothing to do
  */
 struct exynos_lpass_variant {
 	unsigned int ca5_intr_mask;
 	unsigned int cpu_intr_mask;
 	const unsigned int *sw_resets;
 	unsigned int num_sw_resets;
+	unsigned int sysmmu_offset;
 };
 
 struct exynos_lpass {
@@ -69,6 +77,11 @@ struct exynos_lpass {
 	struct regmap *top;
 	struct clk *sfr0_clk;
 	const struct exynos_lpass_variant *variant;
+	/* System MMU in front of the bus masters, NULL if there is none */
+	void __iomem *sysmmu;
+	struct clk *smmu_aclk;
+	struct clk *smmu_pclk;
+	struct device *dev;
 };
 
 static const unsigned int exynos5433_lpass_sw_resets[] = {
@@ -101,7 +114,39 @@ static const struct exynos_lpass_variant exynos8890_lpass_variant = {
 	.cpu_intr_mask	= LPASS_INTR_SFR | LPASS_INTR_DMA | LPASS_INTR_I2S,
 	.sw_resets	= exynos8890_lpass_sw_resets,
 	.num_sw_resets	= ARRAY_SIZE(exynos8890_lpass_sw_resets),
+	.sysmmu_offset	= 0xe0000,
 };
+
+/*
+ * The System MMU between the bus masters of the audio subsystem (the PL330)
+ * and the memory is not in bypass when the kernel starts: its control
+ * register reads 0x3 on the Galaxy S7 edge. Nothing here builds page tables
+ * for it, so switch it off, which lets the transactions pass untranslated.
+ * This is repeated on every enable, after the resets: the register cannot be
+ * expected to keep its value across a power cycle of the audio domain.
+ */
+static int exynos_lpass_sysmmu_bypass(struct exynos_lpass *lpass)
+{
+	u32 ctrl;
+
+	if (!lpass->sysmmu)
+		return 0;
+
+	ctrl = readl(lpass->sysmmu + SYSMMU_CTRL);
+	if (ctrl == SYSMMU_CTRL_DISABLE)
+		return 0;
+
+	writel(SYSMMU_CTRL_DISABLE, lpass->sysmmu + SYSMMU_CTRL);
+	if (readl(lpass->sysmmu + SYSMMU_CTRL) != SYSMMU_CTRL_DISABLE) {
+		dev_err(lpass->dev, "System MMU does not go into bypass\n");
+		return -EIO;
+	}
+
+	dev_info(lpass->dev, "System MMU put into bypass (control was %#x)\n",
+		 ctrl);
+
+	return 0;
+}
 
 static void exynos_lpass_core_sw_reset(struct exynos_lpass *lpass, int mask)
 {
@@ -118,12 +163,26 @@ static void exynos_lpass_core_sw_reset(struct exynos_lpass *lpass, int mask)
 	regmap_write(lpass->top, SFR_LPASS_CORE_SW_RESET, val);
 }
 
-static void exynos_lpass_enable(struct exynos_lpass *lpass)
+static void exynos_lpass_disable(struct exynos_lpass *lpass)
+{
+	/* Mask any unmasked IP interrupt sources */
+	regmap_write(lpass->top, SFR_LPASS_INTR_CPU_MASK, 0);
+	regmap_write(lpass->top, SFR_LPASS_INTR_CA5_MASK, 0);
+
+	clk_disable_unprepare(lpass->smmu_aclk);
+	clk_disable_unprepare(lpass->smmu_pclk);
+	clk_disable_unprepare(lpass->sfr0_clk);
+}
+
+static int exynos_lpass_enable(struct exynos_lpass *lpass)
 {
 	const struct exynos_lpass_variant *variant = lpass->variant;
 	unsigned int i;
+	int ret;
 
 	clk_prepare_enable(lpass->sfr0_clk);
+	clk_prepare_enable(lpass->smmu_pclk);
+	clk_prepare_enable(lpass->smmu_aclk);
 
 	/* Unmask the interrupt sources in use */
 	regmap_write(lpass->top, SFR_LPASS_INTR_CA5_MASK,
@@ -134,15 +193,12 @@ static void exynos_lpass_enable(struct exynos_lpass *lpass)
 
 	for (i = 0; i < variant->num_sw_resets; i++)
 		exynos_lpass_core_sw_reset(lpass, variant->sw_resets[i]);
-}
 
-static void exynos_lpass_disable(struct exynos_lpass *lpass)
-{
-	/* Mask any unmasked IP interrupt sources */
-	regmap_write(lpass->top, SFR_LPASS_INTR_CPU_MASK, 0);
-	regmap_write(lpass->top, SFR_LPASS_INTR_CA5_MASK, 0);
+	ret = exynos_lpass_sysmmu_bypass(lpass);
+	if (ret)
+		exynos_lpass_disable(lpass);
 
-	clk_disable_unprepare(lpass->sfr0_clk);
+	return ret;
 }
 
 static const struct regmap_config exynos_lpass_reg_conf = {
@@ -185,6 +241,39 @@ static int exynos_lpass_probe(struct platform_device *pdev)
 	if (IS_ERR(lpass->sfr0_clk))
 		return PTR_ERR(lpass->sfr0_clk);
 
+	lpass->dev = dev;
+
+	if (lpass->variant->sysmmu_offset) {
+		struct resource *res;
+
+		lpass->smmu_aclk = devm_clk_get_optional(dev, "smmu_aclk");
+		if (IS_ERR(lpass->smmu_aclk))
+			return PTR_ERR(lpass->smmu_aclk);
+
+		lpass->smmu_pclk = devm_clk_get_optional(dev, "smmu_pclk");
+		if (IS_ERR(lpass->smmu_pclk))
+			return PTR_ERR(lpass->smmu_pclk);
+
+		/*
+		 * The System MMU sits at a fixed distance from the Top block,
+		 * which is used when the device tree does not list its register
+		 * block as the third region.
+		 */
+		res = platform_get_resource(pdev, IORESOURCE_MEM, 2);
+		if (res) {
+			lpass->sysmmu = devm_ioremap_resource(dev, res);
+			if (IS_ERR(lpass->sysmmu))
+				return PTR_ERR(lpass->sysmmu);
+		} else {
+			res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+			lpass->sysmmu = devm_ioremap(dev, res->start +
+						     lpass->variant->sysmmu_offset,
+						     SYSMMU_SIZE);
+			if (!lpass->sysmmu)
+				return -ENOMEM;
+		}
+	}
+
 	lpass->top = devm_regmap_init_mmio(dev, base_top,
 					   &exynos_lpass_reg_conf);
 	if (IS_ERR(lpass->top)) {
@@ -195,7 +284,13 @@ static int exynos_lpass_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, lpass);
 	pm_runtime_set_active(dev);
 	pm_runtime_enable(dev);
-	exynos_lpass_enable(lpass);
+
+	ret = exynos_lpass_enable(lpass);
+	if (ret) {
+		pm_runtime_disable(dev);
+		pm_runtime_set_suspended(dev);
+		return ret;
+	}
 
 	ret = devm_add_action_or_reset(dev, exynos_lpass_disable_lpass, pdev);
 	if (ret)
@@ -217,9 +312,7 @@ static int __maybe_unused exynos_lpass_resume(struct device *dev)
 {
 	struct exynos_lpass *lpass = dev_get_drvdata(dev);
 
-	exynos_lpass_enable(lpass);
-
-	return 0;
+	return exynos_lpass_enable(lpass);
 }
 
 static const struct dev_pm_ops lpass_pm_ops = {
