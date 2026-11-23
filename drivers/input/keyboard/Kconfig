@@ -13,6 +13,19 @@ menuconfig INPUT_KEYBOARD
 
 if INPUT_KEYBOARD
 
+config KEYBOARD_ABOV_MC96FT16XX
+	tristate "ABOV MC96FT16xx touch keys"
+	depends on I2C
+	depends on LEDS_CLASS
+	help
+	  Say Y here if you want support for the ABOV MC96FT16xx touch key
+	  controller with the firmware of Samsung, as found in the Samsung
+	  Galaxy S7 edge. The driver also provides the backlight of the
+	  keys as an LED.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called abov-mc96ft16xx.
+
 config KEYBOARD_ADC
 	tristate "ADC Ladder Buttons"
 	depends on IIO
