@@ -125,6 +125,20 @@ config SND_SOC_SAMSUNG_TM2_WM5110
 	help
 	  Say Y if you want to add support for SoC audio on the TM2 board.
 
+config SND_SOC_SAMSUNG_HERO_CS47L91
+	tristate "SoC I2S Audio support for CS47L91 on the Galaxy S7 edge"
+	depends on SND_SOC_SAMSUNG && MFD_MADERA && MFD_CS47L90 && I2C && SPI_MASTER
+	select SND_SOC_CS47L90
+	select SND_SOC_MAX98506
+	select SND_SAMSUNG_I2S
+	help
+	  Say Y if you want to add support for SoC audio on the Samsung
+	  Galaxy S7 edge (SM-G935F, hero2lte): Exynos 8890 I2S, Cirrus Logic
+	  CS47L91 codec and Maxim MAX98506 speaker amplifier.
+
+	  Playback to the speaker, the earpiece and the headphones and
+	  capture from the microphones at the 48 kHz family of sample rates.
+
 config SND_SOC_SAMSUNG_ARIES_WM8994
 	tristate "SoC I2S Audio support for WM8994 on Aries"
 	depends on SND_SOC_SAMSUNG && I2C && IIO && EXTCON

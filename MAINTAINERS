@@ -20228,6 +20228,7 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/sound/samsung,hero2lte-audio.yaml
 F:	arch/arm64/boot/dts/exynos/exynos8890-hero2lte-wifi.dts
 F:	arch/arm64/boot/dts/exynos/exynos8890-hero2lte.dts
+F:	sound/soc/samsung/hero_cs47l91.c
 
 SAMSUNG S2MPB02 PMIC DRIVERS
 M:	Wilson Ying <wilson@exynos-theseus.org>
