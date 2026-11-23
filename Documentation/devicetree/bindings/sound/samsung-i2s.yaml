@@ -55,6 +55,7 @@ properties:
       - items:
           - enum:
               - samsung,exynos5433-i2s
+              - samsung,exynos8890-i2s
           - const: samsung,exynos7-i2s
 
   '#address-cells':
