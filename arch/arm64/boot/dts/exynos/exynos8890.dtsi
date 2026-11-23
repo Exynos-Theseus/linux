@@ -1036,6 +1036,46 @@
 
 			status = "disabled";
 		};
+
+		pcie0: pcie@157a0000 {
+			compatible = "samsung,exynos8890-pcie";
+			reg = <0x157a0000 0x1000>, <0x15660000 0x1000>,
+			      <0x1c000000 0x1000>, <0x15630000 0x1000>,
+			      <0x156f0000 0x128>, <0x15601044 0x10>;
+			reg-names = "dbi", "elbi", "config", "phy", "pcs",
+				    "sysreg";
+			interrupts = <GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu_fsys1 CLK_GOUT_FSYS1_PCLK_PCIE_WIFI0>,
+				 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_PCIE_WIFI0_DBI>,
+				 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_PCIE_WIFI0_SLV>,
+				 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_PCIE_WIFI0_MSTR>,
+				 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_AHB2AXI_PCIE_WIFI0>,
+				 <&cmu_fsys1 CLK_GOUT_FSYS1_ACLK_COMBO_PHY_PCS_PCLK_WIFI0>,
+				 <&cmu_fsys1 CLK_GOUT_FSYS1_PCLK_COMBO_PHY_WIFI0>,
+				 <&cmu_fsys1 CLK_MOUT_FSYS1_PHYCLK_PCIE_WIFI0_DIG_REFCLK_USER>,
+				 <&cmu_fsys1 CLK_MOUT_FSYS1_PHYCLK_PCIE_WIFI0_TX0_USER>,
+				 <&cmu_fsys1 CLK_MOUT_FSYS1_PHYCLK_PCIE_WIFI0_RX0_USER>,
+				 <&cmu_fsys1 CLK_PHYCLK_PCIE_WIFI0_DIG_REFCLK_PHY>,
+				 <&cmu_fsys1 CLK_PHYCLK_PCIE_WIFI0_TX0_PHY>,
+				 <&cmu_fsys1 CLK_PHYCLK_PCIE_WIFI0_RX0_PHY>,
+				 <&oscclk>;
+			clock-names = "pclk", "dbi", "slv", "mstr", "ahb2axi",
+				      "pcs", "phy", "ref", "tx", "rx",
+				      "ref-src", "tx-src", "rx-src", "osc";
+			samsung,pmu-syscon = <&pmu_system_controller 0x71c>;
+			#address-cells = <3>;
+			#size-cells = <2>;
+			#interrupt-cells = <1>;
+			device_type = "pci";
+			bus-range = <0x00 0xff>;
+			num-lanes = <1>;
+			max-link-speed = <1>;
+			ranges = <0x81000000 0 0 0x1c001000 0 0x00010000>,
+				 <0x82000000 0 0x1c011000 0x1c011000 0 0x01feefff>;
+			interrupt-map-mask = <0 0 0 0>;
+			interrupt-map = <0 0 0 0 &gic GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH>;
+			status = "disabled";
+		};
 	};
 
 	timer {
