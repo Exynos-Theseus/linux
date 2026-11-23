@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Samsung Galaxy S7 edge (SM-G935F) with the PCIe port of the Wi-Fi chip and
+ * the Bluetooth UART enabled.
+ *
+ * Copyright (C) 2026 Wilson Ying <wilson@exynos-theseus.org>
+ */
+
+#include "exynos8890-hero2lte.dts"
+
+&pcie0 {
+	status = "okay";
+};
+
+&wlan_reg_on {
+	status = "okay";
+};
+
+&serial_1 {
+	status = "okay";
+};
