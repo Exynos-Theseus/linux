@@ -95,6 +95,34 @@ properties:
     items:
       default: 0
 
+  cirrus,micbias-microvolt:
+    description:
+      Regulated output voltage of each MICBIAS generator, one cell per
+      generator <MICBIAS1 MICBIAS2 ...>. A value of zero, or a missing
+      cell, leaves the generator in its default bypass mode where the
+      output follows MICVDD.
+    minItems: 1
+    maxItems: 4
+    items:
+      anyOf:
+        - const: 0
+        - minimum: 1500000
+          maximum: 2800000
+          multipleOf: 100000
+
+  cirrus,micbias-soft-start:
+    description:
+      Ramp rate of each MICBIAS generator that has a voltage in
+      cirrus,micbias-microvolt, one cell per generator. A nonzero value
+      selects the slow, pop-suppressed rate.
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    minItems: 1
+    maxItems: 4
+    items:
+      minimum: 0
+      maximum: 1
+      default: 0
+
   cirrus,pdm-fmt:
     description:
       PDM speaker data format, must contain 2 cells (OUT5 and
