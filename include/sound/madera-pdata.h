@@ -17,6 +17,7 @@
 #define MADERA_MAX_AIF			4
 #define MADERA_MAX_PDM_SPK		2
 #define MADERA_MAX_DSP			7
+#define MADERA_MAX_MICBIAS_GEN		4
 
 /**
  * struct madera_codec_pdata
@@ -42,6 +43,12 @@
  *			  the datasheet for a description of this value.
  * @pdm_mute:		  PDM mute format. See the PDM_SPKn_CTRL_1 register
  *			  in the datasheet for a description of this value.
+ * @micbias_uv:		  Regulated output voltage of each MICBIAS generator in
+ *			  microvolts. Zero leaves the generator in its default
+ *			  mode, where the output follows MICVDD (bypass).
+ * @micbias_soft_start:	  For each MICBIAS generator with a voltage in
+ *			  @micbias_uv, TRUE selects the slow, pop-suppressed
+ *			  ramp rate.
  */
 struct madera_codec_pdata {
 	u32 max_channels_clocked[MADERA_MAX_AIF];
@@ -54,6 +61,9 @@ struct madera_codec_pdata {
 
 	u32 pdm_fmt[MADERA_MAX_PDM_SPK];
 	u32 pdm_mute[MADERA_MAX_PDM_SPK];
+
+	u32 micbias_uv[MADERA_MAX_MICBIAS_GEN];
+	u32 micbias_soft_start[MADERA_MAX_MICBIAS_GEN];
 };
 
 #endif

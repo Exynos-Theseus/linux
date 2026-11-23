@@ -456,6 +456,14 @@ static void madera_prop_get_pdata(struct madera_priv *priv)
 	madera_get_variable_u32_array(madera->dev, "cirrus,dmic-ref",
 				      pdata->dmic_ref,
 				      ARRAY_SIZE(pdata->dmic_ref), 1);
+
+	madera_get_variable_u32_array(madera->dev, "cirrus,micbias-microvolt",
+				      pdata->micbias_uv,
+				      ARRAY_SIZE(pdata->micbias_uv), 1);
+
+	madera_get_variable_u32_array(madera->dev, "cirrus,micbias-soft-start",
+				      pdata->micbias_soft_start,
+				      ARRAY_SIZE(pdata->micbias_soft_start), 1);
 }
 
 int madera_core_init(struct madera_priv *priv)
@@ -1190,6 +1198,50 @@ static void madera_configure_input_mode(struct madera *madera)
 	}
 }
 
+#define MADERA_MICBIAS_MIN_UV	1500000
+#define MADERA_MICBIAS_MAX_UV	2800000
+#define MADERA_MICBIAS_STEP_UV	100000
+
+/*
+ * Take the MICBIAS generators that have a voltage in the platform data out of
+ * bypass mode and set their level. The others keep the chip defaults.
+ */
+static int madera_configure_micbias(struct madera *madera)
+{
+	const struct madera_codec_pdata *pdata = &madera->pdata.codec;
+	unsigned int i, val;
+	int ret;
+
+	for (i = 0; i < madera->num_micbias; i++) {
+		u32 uv = pdata->micbias_uv[i];
+
+		if (!uv)
+			continue;
+
+		if (uv < MADERA_MICBIAS_MIN_UV || uv > MADERA_MICBIAS_MAX_UV ||
+		    (uv - MADERA_MICBIAS_MIN_UV) % MADERA_MICBIAS_STEP_UV) {
+			dev_err(madera->dev, "MICBIAS%u: invalid voltage %u uV\n",
+				i + 1, uv);
+			return -EINVAL;
+		}
+
+		val = (uv - MADERA_MICBIAS_MIN_UV) / MADERA_MICBIAS_STEP_UV;
+		val <<= MADERA_MICB1_LVL_SHIFT;
+		if (pdata->micbias_soft_start[i])
+			val |= MADERA_MICB1_RATE;
+
+		ret = regmap_update_bits(madera->regmap,
+					 MADERA_MIC_BIAS_CTRL_1 + i,
+					 MADERA_MICB1_LVL_MASK |
+					 MADERA_MICB1_RATE |
+					 MADERA_MICB1_BYPASS, val);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+
 int madera_init_inputs(struct snd_soc_component *component)
 {
 	struct madera_priv *priv = snd_soc_component_get_drvdata(component);
@@ -1197,7 +1249,7 @@ int madera_init_inputs(struct snd_soc_component *component)
 
 	madera_configure_input_mode(madera);
 
-	return 0;
+	return madera_configure_micbias(madera);
 }
 EXPORT_SYMBOL_GPL(madera_init_inputs);
 
