@@ -748,10 +748,21 @@ static int s3c64xx_spi_config(struct s3c64xx_spi_driver_data *sdd)
 	writel(val, regs + S3C64XX_SPI_MODE_CFG);
 
 	if (sdd->port_conf->clk_from_cmu) {
-		ret = clk_set_rate(sdd->src_clk, sdd->cur_speed * div);
+		u32 speed = sdd->cur_speed;
+
+		ret = clk_set_rate(sdd->src_clk, speed * div);
 		if (ret)
 			return ret;
 		sdd->cur_speed = clk_get_rate(sdd->src_clk) / div;
+
+		/* Never clock a device faster than it asked for */
+		if (sdd->cur_speed > speed) {
+			dev_err(&sdd->pdev->dev,
+				"bus clock gives %u Hz, above the requested %u Hz\n",
+				sdd->cur_speed, speed);
+			sdd->cur_speed = 0;
+			return -EINVAL;
+		}
 	} else {
 		/* Configure Clock */
 		val = readl(regs + S3C64XX_SPI_CLK_CFG);
