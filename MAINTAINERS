@@ -20218,6 +20218,7 @@ M:	Wilson Ying <wilson@exynos-theseus.org>
 L:	linux-input@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/input/touchscreen/st,fts7ad56.yaml
+F:	drivers/input/touchscreen/stmfts7.c
 
 TASK DELAY MONITORING TOOLS
 M:	Andrew Morton <akpm@linux-foundation.org>
