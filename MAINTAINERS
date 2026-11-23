@@ -19841,6 +19841,7 @@ L:	linux-pci@vger.kernel.org
 L:	linux-samsung-soc@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/pci/samsung,exynos8890-pcie.yaml
+F:	drivers/pci/controller/dwc/pcie-exynos8890.c
 
 PCI DRIVER FOR STM32MP25
 M:	Christian Bruel <christian.bruel@foss.st.com>
