@@ -1799,7 +1799,7 @@ static int samsung_dsim_atomic_check(struct drm_bridge *bridge,
 	 * and error, it appears that the HBP and HSA do not appearto need the same
 	 * correction that HFP does.
 	 */
-	if (dsi->lanes > 1) {
+	if ((dsi->mode_flags & MIPI_DSI_MODE_VIDEO) && dsi->lanes > 1) {
 		int hfp = adjusted_mode->hsync_start - adjusted_mode->hdisplay;
 		int remainder = hfp % dsi->lanes;
 
