@@ -18,6 +18,7 @@
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/leds/common.h>
+#include <dt-bindings/sound/madera.h>
 
 / {
 	model = "Samsung Galaxy S7 edge (SM-G935F)";
@@ -170,6 +171,35 @@
 		};
 	};
 
+	sound {
+		compatible = "samsung,hero2lte-audio";
+		model = "Galaxy S7 edge";
+		audio-amplifier = <&max98506>;
+		audio-codec = <&cs47l91>;
+		i2s-controller = <&i2s0>;
+		/* the pulls of the reset and interrupt lines of the codec */
+		pinctrl-0 = <&codec_reset &codec_irq>;
+		pinctrl-names = "default";
+		/*
+		 * The main and the sub microphone are digital: DMIC1 (on the
+		 * IN1A right pins) and DMIC3, both powered from MICBIAS2. The
+		 * headset microphone is analogue on IN2B left.
+		 */
+		audio-routing = "HP", "HPOUT1L",
+				"HP", "HPOUT1R",
+				"SPK", "BE_OUT",
+				"RCV", "HPOUT3L",
+				"RCV", "HPOUT3R",
+				"Main Mic", "MICBIAS2A",
+				"IN1ARN", "Main Mic",
+				"IN1ARP", "Main Mic",
+				"Sub Mic", "MICBIAS2B",
+				"DMICDAT3", "Sub Mic",
+				"Headset Mic", "MICBIAS1A",
+				"IN2BLN", "Headset Mic",
+				"IN2BLP", "Headset Mic";
+	};
+
 	/* WLAN_REG_ON of the BCM4359; the vendor kernel waits 200 ms after raising it */
 	wlan_reg_on: regulator-wlan-reg-on {
 		compatible = "regulator-fixed";
@@ -204,6 +234,18 @@
 		reset-gpios = <&gpi2 0 GPIO_ACTIVE_LOW>;
 		enable-gpios = <&gpd0 4 GPIO_ACTIVE_HIGH>;
 		te-gpios = <&gpb0 0 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&hsi2c_0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	max98506: amplifier@31 {
+		compatible = "maxim,max98506";
+		reg = <0x31>;
+		#sound-dai-cells = <0>;
 	};
 };
 
@@ -848,6 +890,19 @@
 	status = "okay";
 };
 
+/* the vendor device tree uses drive strength 2 on the I2S0 pins */
+&i2s0_bus {
+	samsung,pin-drv = <EXYNOS7_PIN_DRV_LV2>;
+};
+
+&i2s0 {
+	status = "okay";
+};
+
+&lpass {
+	status = "okay";
+	};
+
 /*
  * Wi-Fi: BCM4359 on PCIe port 0. The port and WLAN_REG_ON are enabled in
  * exynos8890-hero2lte-wifi.dts.
@@ -913,6 +968,12 @@
 		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
 		samsung,pins = "gpa0-5";
+	};
+
+	codec_irq: codec-irq-pins {
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pins = "gpa2-6";
 	};
 
 	if_pmic_irq: if-pmic-irq-pins {
@@ -994,6 +1055,18 @@
 };
 
 &pinctrl_peric1 {
+	/*
+	 * No samsung,pin-val here: this state is applied when the sound card
+	 * is probed, after the codec driver has released the reset line.
+	 */
+	codec_reset: codec-reset-pins {
+		samsung,pin-function = <EXYNOS_PIN_FUNC_OUTPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_DOWN>;
+		samsung,pin-con-pdn = <EXYNOS_PIN_PDN_PREV>;
+		samsung,pin-pud-pdn = <EXYNOS_PIN_PULL_DOWN>;
+		samsung,pins = "gpe6-5";
+	};
+
 	touchkey_i2c: touchkey-i2c-pins {
 		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
 		samsung,pin-function = <EXYNOS_PIN_FUNC_INPUT>;
@@ -1065,6 +1138,124 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&pwm_tout1>;
 	status = "okay";
+};
+
+&spi_0 {
+	cs-gpios = <&gpe2 1 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	cs47l91: audio-codec@0 {
+		compatible = "cirrus,cs47l91";
+		reg = <0>;
+		spi-max-frequency = <25000000>;
+
+		interrupt-parent = <&gpa2>;
+		interrupts = <6 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		#sound-dai-cells = <1>;
+
+		/* MCLK1 is the 26 MHz CLKOUT of the SoC */
+		clocks = <&pmu_system_controller 0>;
+		clock-names = "mclk1";
+		assigned-clocks = <&pmu_system_controller 0>;
+		assigned-clock-parents = <&oscclk>;
+
+		reset-gpios = <&gpe6 5 GPIO_ACTIVE_HIGH>;
+
+		/*
+		 * Only the pins of the codec itself: its pin controller claims
+		 * this state, so SoC pins listed here would be claimed twice.
+		 */
+		pinctrl-0 = <&cs47l91_pins>;
+		pinctrl-names = "default";
+
+		AVDD-supply = <&s2mps16_ldo30>;
+		DBVDD1-supply = <&s2mps16_ldo30>;
+		DBVDD2-supply = <&s2mps16_ldo30>;
+		DBVDD3-supply = <&s2mps16_ldo30>;
+		DBVDD4-supply = <&s2mps16_ldo30>;
+		CPVDD1-supply = <&s2mps16_ldo30>;
+		/*
+		 * The vendor device tree has a single CPVDD supply (LDO30) and
+		 * does not say what feeds CPVDD2.
+		 */
+		CPVDD2-supply = <&s2mps16_ldo30>;
+		DCVDD-supply = <&s2mps16_ldo31>;
+
+		/* IN1 (main microphone) and IN2 are referenced to their MICBIAS */
+		cirrus,dmic-ref = <MADERA_DMIC_REF_MICBIAS2
+				   MADERA_DMIC_REF_MICBIAS1>;
+		cirrus,max-channels-clocked = <2 0 0 0>;
+		cirrus,micbias-microvolt = <2800000 1800000>;
+		cirrus,micbias-soft-start = <1 1>;
+		cirrus,out-mono = <0 1 1 0 0 0>;
+
+		micvdd {
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <2800000>;
+		};
+
+		cs47l91_pins: pin-settings {
+			aif1-pins {
+				groups = "aif1";
+				function = "aif1";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+
+			aif2-pins {
+				groups = "aif2";
+				function = "aif2";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+
+			aif3-pins {
+				groups = "aif3";
+				function = "aif3";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+
+			aif4-pins {
+				groups = "aif4";
+				function = "aif4";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+
+			dmic3-pins {
+				groups = "dmic3";
+				function = "dmic3";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+
+			dmic4-pins {
+				groups = "dmic4";
+				function = "dmic4";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+
+			dmic5-pins {
+				groups = "dmic5";
+				function = "dmic5";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+
+			pdmspk1-pins {
+				groups = "pdmspk1";
+				function = "pdmspk1";
+				bias-bus-hold;
+				drive-strength = <4>;
+			};
+		};
+	};
 };
 
 &usbdrd30 {
