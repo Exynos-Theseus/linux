@@ -19,6 +19,7 @@
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/soc/samsung/exynos-regs-pmu.h>
 #include <linux/types.h>
@@ -29,6 +30,7 @@
 #define  LPASS_UART_SW_RESET		BIT(10)
 #define  LPASS_PCM_SW_RESET		BIT(9)
 #define  LPASS_I2S_SW_RESET		BIT(8)
+#define  EXYNOS8890_LPASS_I2S_SW_RESET	BIT(7)
 #define  LPASS_WDT1_SW_RESET		BIT(4)
 #define  LPASS_WDT0_SW_RESET		BIT(3)
 #define  LPASS_TIMER_SW_RESET		BIT(2)
@@ -48,10 +50,57 @@
 #define  LPASS_INTR_UART		BIT(1)
 #define  LPASS_INTR_SFR			BIT(0)
 
+/**
+ * struct exynos_lpass_variant - SoC specific part of the LPASS Top block
+ * @ca5_intr_mask: interrupt sources routed to the audio CPU (CA5)
+ * @cpu_intr_mask: interrupt sources routed to the application processor
+ * @sw_resets: bits of CORE_SW_RESET to toggle on enable, in this order
+ * @num_sw_resets: number of entries in @sw_resets
+ */
+struct exynos_lpass_variant {
+	unsigned int ca5_intr_mask;
+	unsigned int cpu_intr_mask;
+	const unsigned int *sw_resets;
+	unsigned int num_sw_resets;
+};
+
 struct exynos_lpass {
 	/* pointer to the LPASS TOP regmap */
 	struct regmap *top;
 	struct clk *sfr0_clk;
+	const struct exynos_lpass_variant *variant;
+};
+
+static const unsigned int exynos5433_lpass_sw_resets[] = {
+	LPASS_I2S_SW_RESET,
+	LPASS_DMA_SW_RESET,
+	LPASS_MEM_SW_RESET,
+	LPASS_UART_SW_RESET,
+};
+
+static const struct exynos_lpass_variant exynos5433_lpass_variant = {
+	.ca5_intr_mask	= LPASS_INTR_SFR | LPASS_INTR_DMA | LPASS_INTR_I2S,
+	.cpu_intr_mask	= LPASS_INTR_SFR | LPASS_INTR_DMA | LPASS_INTR_I2S |
+			  LPASS_INTR_UART,
+	.sw_resets	= exynos5433_lpass_sw_resets,
+	.num_sw_resets	= ARRAY_SIZE(exynos5433_lpass_sw_resets),
+};
+
+/*
+ * Exynos 8890: the I2S reset moved to bit 7 (PCM is bit 8).  Only the
+ * interrupt sources that have a user are unmasked, the audio CPU is not used.
+ */
+static const unsigned int exynos8890_lpass_sw_resets[] = {
+	LPASS_MEM_SW_RESET,
+	EXYNOS8890_LPASS_I2S_SW_RESET,
+	LPASS_DMA_SW_RESET,
+};
+
+static const struct exynos_lpass_variant exynos8890_lpass_variant = {
+	.ca5_intr_mask	= LPASS_INTR_SFR,
+	.cpu_intr_mask	= LPASS_INTR_SFR | LPASS_INTR_DMA | LPASS_INTR_I2S,
+	.sw_resets	= exynos8890_lpass_sw_resets,
+	.num_sw_resets	= ARRAY_SIZE(exynos8890_lpass_sw_resets),
 };
 
 static void exynos_lpass_core_sw_reset(struct exynos_lpass *lpass, int mask)
@@ -71,20 +120,20 @@ static void exynos_lpass_core_sw_reset(struct exynos_lpass *lpass, int mask)
 
 static void exynos_lpass_enable(struct exynos_lpass *lpass)
 {
+	const struct exynos_lpass_variant *variant = lpass->variant;
+	unsigned int i;
+
 	clk_prepare_enable(lpass->sfr0_clk);
 
-	/* Unmask SFR, DMA and I2S interrupt */
+	/* Unmask the interrupt sources in use */
 	regmap_write(lpass->top, SFR_LPASS_INTR_CA5_MASK,
-		     LPASS_INTR_SFR | LPASS_INTR_DMA | LPASS_INTR_I2S);
+		     variant->ca5_intr_mask);
 
 	regmap_write(lpass->top, SFR_LPASS_INTR_CPU_MASK,
-		     LPASS_INTR_SFR | LPASS_INTR_DMA | LPASS_INTR_I2S |
-		     LPASS_INTR_UART);
+		     variant->cpu_intr_mask);
 
-	exynos_lpass_core_sw_reset(lpass, LPASS_I2S_SW_RESET);
-	exynos_lpass_core_sw_reset(lpass, LPASS_DMA_SW_RESET);
-	exynos_lpass_core_sw_reset(lpass, LPASS_MEM_SW_RESET);
-	exynos_lpass_core_sw_reset(lpass, LPASS_UART_SW_RESET);
+	for (i = 0; i < variant->num_sw_resets; i++)
+		exynos_lpass_core_sw_reset(lpass, variant->sw_resets[i]);
 }
 
 static void exynos_lpass_disable(struct exynos_lpass *lpass)
@@ -123,6 +172,10 @@ static int exynos_lpass_probe(struct platform_device *pdev)
 	lpass = devm_kzalloc(dev, sizeof(*lpass), GFP_KERNEL);
 	if (!lpass)
 		return -ENOMEM;
+
+	lpass->variant = device_get_match_data(dev);
+	if (!lpass->variant)
+		return -ENODEV;
 
 	base_top = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(base_top))
@@ -176,7 +229,13 @@ static const struct dev_pm_ops lpass_pm_ops = {
 };
 
 static const struct of_device_id exynos_lpass_of_match[] = {
-	{ .compatible = "samsung,exynos5433-lpass" },
+	{
+		.compatible = "samsung,exynos5433-lpass",
+		.data = &exynos5433_lpass_variant,
+	}, {
+		.compatible = "samsung,exynos8890-lpass",
+		.data = &exynos8890_lpass_variant,
+	},
 	{ },
 };
 MODULE_DEVICE_TABLE(of, exynos_lpass_of_match);
