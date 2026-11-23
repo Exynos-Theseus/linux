@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/input/abov,mc96ft16xx.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: ABOV MC96FT16xx touch key controller
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description:
+  A microcontroller with the touch key firmware of Samsung. It senses two
+  capacitive keys and switches their backlight, which is fed from the same
+  supply as the controller.
+
+allOf:
+  - $ref: input.yaml#
+
+properties:
+  compatible:
+    const: abov,mc96ft16xx
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  vdd-supply:
+    description: Supply of the controller and of the key backlight, 3.3 V
+
+  linux,keycodes:
+    minItems: 2
+    maxItems: 2
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - vdd-supply
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/input/input.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        touchkey@20 {
+            compatible = "abov,mc96ft16xx";
+            reg = <0x20>;
+            interrupt-parent = <&gpa0>;
+            interrupts = <0 IRQ_TYPE_EDGE_FALLING>;
+            vdd-supply = <&ldo16_reg>;
+            linux,keycodes = <KEY_APPSELECT KEY_BACK>;
+        };
+    };

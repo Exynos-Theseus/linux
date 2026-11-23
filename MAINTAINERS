@@ -218,6 +218,12 @@ L:	linux-hwmon@vger.kernel.org
 S:	Maintained
 F:	drivers/hwmon/abituguru3.c
 
+ABOV MC96FT16XX TOUCH KEY DRIVER
+M:	Wilson Ying <wilson@exynos-theseus.org>
+L:	linux-input@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/input/abov,mc96ft16xx.yaml
+
 ACCES 104-DIO-48E GPIO DRIVER
 M:	William Breathitt Gray <wbg@kernel.org>
 L:	linux-gpio@vger.kernel.org
