@@ -12,17 +12,26 @@ maintainers:
 
 properties:
   compatible:
-    const: samsung,exynos5433-lpass
+    enum:
+      - samsung,exynos5433-lpass
+      - samsung,exynos8890-lpass
 
   '#address-cells':
     const: 1
 
   clocks:
-    maxItems: 1
+    minItems: 1
+    items:
+      - description: Top SFR block
+      - description: System MMU bus clock
+      - description: System MMU register clock
 
   clock-names:
+    minItems: 1
     items:
       - const: sfr0_ctrl
+      - const: smmu_aclk
+      - const: smmu_pclk
 
   power-domains:
     maxItems: 1
@@ -31,7 +40,12 @@ properties:
 
   reg:
     minItems: 2
-    maxItems: 2
+    items:
+      - description: Top SFR block
+      - description: second SFR block (LPASS-S)
+      - description:
+          System MMU in front of the bus masters of the subsystem. The
+          driver puts it into bypass.
 
   '#size-cells':
     const: 1
@@ -54,6 +68,29 @@ required:
   - ranges
   - reg
   - '#size-cells'
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: samsung,exynos8890-lpass
+    then:
+      properties:
+        clocks:
+          minItems: 3
+        clock-names:
+          minItems: 3
+        reg:
+          minItems: 3
+    else:
+      properties:
+        clocks:
+          maxItems: 1
+        clock-names:
+          maxItems: 1
+        reg:
+          maxItems: 2
 
 additionalProperties: false
 
