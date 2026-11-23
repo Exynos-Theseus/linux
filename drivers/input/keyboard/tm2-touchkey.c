@@ -30,6 +30,13 @@
 #define TM2_TOUCHKEY_CMD_LED_OFF	0x20
 #define TM2_TOUCHKEY_BIT_PRESS_EV	BIT(3)
 #define TM2_TOUCHKEY_BIT_KEYCODE	GENMASK(2, 0)
+
+/* Variants that report two bits per key: 0 no change, odd press, even release */
+#define HERO_TOUCHKEY_EVENT_BITS	2
+#define HERO_TOUCHKEY_EVENT_MASK	GENMASK(1, 0)
+#define HERO_TOUCHKEY_EVENT_PRESS	BIT(0)
+/* Read at the key code register: key events, firmware, module, device */
+#define HERO_TOUCHKEY_INFO_LEN		4
 #define TM2_TOUCHKEY_LED_VOLTAGE_MIN	2500000
 #define TM2_TOUCHKEY_LED_VOLTAGE_MAX	3300000
 
@@ -40,6 +47,8 @@ struct touchkey_variant {
 	u8 cmd_led_off;
 	bool no_reg;
 	bool fixed_regulator;
+	bool key_pairs;
+	bool check_present;
 };
 
 struct tm2_touchkey_data {
@@ -78,6 +87,21 @@ static const struct touchkey_variant tc360_touchkey_variant = {
 	.keycode_reg = 0x00,
 	.base_reg = 0x00,
 	.fixed_regulator = true,
+	.cmd_led_on = TM2_TOUCHKEY_CMD_LED_ON,
+	.cmd_led_off = TM2_TOUCHKEY_CMD_LED_OFF,
+};
+
+/*
+ * On the Galaxy S7 family another controller with another address may be
+ * fitted instead, so the probe checks that this one answers. The backlight
+ * is fed from the supply of the controller.
+ */
+static const struct touchkey_variant hero_touchkey_variant = {
+	.keycode_reg = 0x03,
+	.base_reg = 0x00,
+	.fixed_regulator = true,
+	.key_pairs = true,
+	.check_present = true,
 	.cmd_led_on = TM2_TOUCHKEY_CMD_LED_ON,
 	.cmd_led_off = TM2_TOUCHKEY_CMD_LED_OFF,
 };
@@ -130,6 +154,26 @@ static void tm2_touchkey_power_disable(void *data)
 			       touchkey->regulators);
 }
 
+static void tm2_touchkey_report_key_pairs(struct tm2_touchkey_data *touchkey,
+					  int data)
+{
+	int event;
+	int i;
+
+	for (i = 0; i < touchkey->num_keycodes; i++) {
+		event = (data >> (i * HERO_TOUCHKEY_EVENT_BITS)) &
+			HERO_TOUCHKEY_EVENT_MASK;
+		if (!event)
+			continue;
+
+		input_event(touchkey->input_dev, EV_MSC, MSC_SCAN, i);
+		input_report_key(touchkey->input_dev, touchkey->keycodes[i],
+				 event & HERO_TOUCHKEY_EVENT_PRESS);
+	}
+
+	input_sync(touchkey->input_dev);
+}
+
 static irqreturn_t tm2_touchkey_irq_handler(int irq, void *devid)
 {
 	struct tm2_touchkey_data *touchkey = devid;
@@ -146,6 +190,11 @@ static irqreturn_t tm2_touchkey_irq_handler(int irq, void *devid)
 		dev_err(&touchkey->client->dev,
 			"failed to read i2c data: %d\n", data);
 		goto out;
+	}
+
+	if (touchkey->variant->key_pairs) {
+		tm2_touchkey_report_key_pairs(touchkey, data);
+		return IRQ_HANDLED;
 	}
 
 	index = (data & TM2_TOUCHKEY_BIT_KEYCODE) - 1;
@@ -170,7 +219,8 @@ static irqreturn_t tm2_touchkey_irq_handler(int irq, void *devid)
 
 out:
 	if (touchkey->variant->fixed_regulator &&
-				data & TM2_TOUCHKEY_BIT_PRESS_EV) {
+	    !touchkey->variant->key_pairs &&
+	    data & TM2_TOUCHKEY_BIT_PRESS_EV) {
 		/* touch turns backlight on, so make sure we're in sync */
 		if (touchkey->led_dev.brightness == LED_OFF)
 			tm2_touchkey_led_brightness_set(&touchkey->led_dev,
@@ -240,6 +290,23 @@ static int tm2_touchkey_probe(struct i2c_client *client)
 		return error;
 	}
 
+	if (touchkey->variant->check_present) {
+		u8 info[HERO_TOUCHKEY_INFO_LEN];
+
+		error = i2c_smbus_read_i2c_block_data(client,
+						      touchkey->variant->keycode_reg,
+						      sizeof(info), info);
+		if (error < 0)
+			return dev_err_probe(&client->dev, error,
+					     "failed to read the versions\n");
+		if (error != sizeof(info))
+			return -EIO;
+
+		dev_info(&client->dev,
+			 "firmware version %#04x, module %#04x, device %#04x\n",
+			 info[1], info[2], info[3]);
+	}
+
 	/* input device */
 	touchkey->input_dev = devm_input_allocate_device(&client->dev);
 	if (!touchkey->input_dev) {
@@ -290,7 +357,8 @@ static int tm2_touchkey_probe(struct i2c_client *client)
 		return error;
 	}
 
-	if (touchkey->variant->fixed_regulator)
+	/* The backlight of the key pair variants stays as it is until asked */
+	if (touchkey->variant->fixed_regulator && !touchkey->variant->key_pairs)
 		tm2_touchkey_led_brightness_set(&touchkey->led_dev, LED_ON);
 
 	return 0;
@@ -344,6 +412,9 @@ static const struct of_device_id tm2_touchkey_of_match[] = {
 	}, {
 		.compatible = "coreriver,tc360-touchkey",
 		.data = &tc360_touchkey_variant,
+	}, {
+		.compatible = "cypress,hero-touchkey",
+		.data = &hero_touchkey_variant,
 	},
 	{ },
 };
