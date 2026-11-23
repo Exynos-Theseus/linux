@@ -20213,6 +20213,12 @@ F:	Documentation/devicetree/bindings/mfd/samsung,s2mpb02-pmic.yaml
 F:	drivers/regulator/s2mpb02-regulator.c
 F:	include/linux/mfd/samsung/s2mpb02.h
 
+SAMSUNG S6SA552 TOUCHSCREEN DRIVER
+M:	Wilson Ying <wilson@exynos-theseus.org>
+L:	linux-input@vger.kernel.org
+S:	Maintained
+F:	drivers/input/touchscreen/s6sa552.c
+
 STMICROELECTRONICS FTS7AD56 TOUCHSCREEN DRIVER
 M:	Wilson Ying <wilson@exynos-theseus.org>
 L:	linux-input@vger.kernel.org
