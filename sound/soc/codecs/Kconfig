@@ -146,6 +146,7 @@ config SND_SOC_ALL_CODECS
 	imply SND_SOC_MAX98357A
 	imply SND_SOC_MAX98371
 	imply SND_SOC_MAX98504
+	imply SND_SOC_MAX98506
 	imply SND_SOC_MAX98520
 	imply SND_SOC_MAX9867
 	imply SND_SOC_MAX98925
@@ -1360,6 +1361,16 @@ config SND_SOC_MAX98926
 config SND_SOC_MAX98927
 	tristate "Maxim Integrated MAX98927 Speaker Amplifier"
 	depends on I2C
+
+config SND_SOC_MAX98506
+	tristate "Maxim Integrated MAX98506 Speaker Amplifier"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Enable support for the Maxim Integrated MAX98506 boosted
+	  class D speaker amplifier, as found in the Samsung Galaxy S7.
+	  Only the I2S playback path of a single amplifier is supported;
+	  the V/I sense path is not.
 
 config SND_SOC_MAX98520
 	tristate "Maxim Integrated MAX98520 Speaker Amplifier"

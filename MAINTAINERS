@@ -15422,6 +15422,8 @@ M:	Wilson Ying <wilson@exynos-theseus.org>
 L:	linux-sound@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/sound/maxim,max98506.yaml
+F:	sound/soc/codecs/max98506.c
+F:	sound/soc/codecs/max98506.h
 
 MAXIM MUIC CHARGER DRIVERS FOR EXYNOS BASED BOARDS
 M:	Krzysztof Kozlowski <krzk@kernel.org>
