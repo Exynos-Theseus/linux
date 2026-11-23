@@ -23,6 +23,7 @@ properties:
           - samsung,exynos4210-spi
           - samsung,exynos5433-spi
           - samsung,exynos850-spi
+          - samsung,exynos8890-spi
           - samsung,exynosautov9-spi
           - tesla,fsd-spi
       - items:
