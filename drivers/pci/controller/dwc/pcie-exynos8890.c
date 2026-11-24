@@ -159,17 +159,17 @@ static void exynos8890_pcie_phy_writeb(struct exynos8890_pcie *ep,
 	writel(val, ep->phy_base + PHY_REG(reg));
 }
 
-/* Each reset is written 1, 0, 1 with 10 us in between */
+/* Each reset is written 1, 0, 1 with at least 10 us in between */
 static void exynos8890_pcie_pulse_reset(struct exynos8890_pcie *ep, u32 reg)
 {
 	void __iomem *addr = ep->pci.elbi_base + reg;
 
 	writel(1, addr);
-	udelay(10);
+	fsleep(10);
 	writel(0, addr);
-	udelay(10);
+	fsleep(10);
 	writel(1, addr);
-	udelay(10);
+	fsleep(10);
 }
 
 static void exynos8890_pcie_phy_power(struct exynos8890_pcie *ep, bool on)
@@ -350,7 +350,7 @@ static int exynos8890_pcie_host_init(struct dw_pcie_rp *pp)
 	exynos8890_pcie_rx_elecidle_ignore(ep, true);
 
 	writel(0, elbi + ELBI_SOFT_CORE_RESET);
-	udelay(20);
+	fsleep(20);
 	writel(1, elbi + ELBI_SOFT_CORE_RESET);
 
 	gpiod_set_value_cansleep(ep->perst, 0);
