@@ -607,8 +607,10 @@
 					  "extra";
 			clocks = <&cmu_disp0 CLK_GOUT_DISP0_PCLK_DECON0>,
 				 <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_ECLK0>,
-				 <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_VCLK0>;
-			clock-names = "pclk", "eclk", "vclk";
+				 <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_VCLK0>,
+				 <&cmu_disp0 CLK_FOUT_DISP_PLL>,
+				 <&cmu_disp0 CLK_MOUT_DISP0_DISP_PLL>;
+			clock-names = "pclk", "eclk", "vclk", "pll", "pll-mux";
 			status = "disabled";
 		};
 
