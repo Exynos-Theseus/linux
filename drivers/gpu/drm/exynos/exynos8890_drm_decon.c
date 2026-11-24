@@ -23,6 +23,7 @@
 #include <linux/mod_devicetable.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/units.h>
 
 #include <drm/display/drm_dsc.h>
 #include <drm/drm_fourcc.h>
@@ -37,7 +38,40 @@
 
 #define DECON8890_WIN		0
 
-static const char * const decon8890_clks[] = { "pclk", "eclk", "vclk" };
+enum {
+	DECON8890_CLK_PCLK,
+	DECON8890_CLK_ECLK,
+	DECON8890_CLK_VCLK,
+};
+
+static const char * const decon8890_clks[] = {
+	[DECON8890_CLK_PCLK] = "pclk",
+	[DECON8890_CLK_ECLK] = "eclk",
+	[DECON8890_CLK_VCLK] = "vclk",
+};
+
+/*
+ * The display interface sends two pixels in every cycle of the video clock.
+ * In command mode a TE pulse of the panel starts a frame, and a pulse which
+ * comes while the previous frame is still on its way starts nothing. A video
+ * clock too slow to send a frame within one refresh period of the panel
+ * therefore halves the frame rate: at the 26 MHz the boot loader of the
+ * Galaxy S7 edge leaves behind, the 480 x 2560 pixels of a compressed frame
+ * take 23.6 ms and the panel gets 30 frames per second.
+ *
+ * These are the rates of the vendor kernel for the configurations which have
+ * been seen on hardware. At 42 MHz that frame takes 14.6 ms.
+ */
+struct decon8890_vclk_rate {
+	u16 hdisplay;
+	u16 vdisplay;
+	bool dsc;
+	unsigned long rate;
+};
+
+static const struct decon8890_vclk_rate decon8890_vclk_rates[] = {
+	{ 1440, 2560, true, 42 * HZ_PER_MHZ },
+};
 
 struct decon8890 {
 	struct device *dev;
@@ -49,6 +83,9 @@ struct decon8890 {
 	void __iomem *regs;
 	void __iomem *idma;
 	struct clk_bulk_data clks[ARRAY_SIZE(decon8890_clks)];
+	/* The PLL the video clock can run from, and what selects it. */
+	struct clk *pll;
+	struct clk *pll_mux;
 	int irq_frame_done;
 	int irq_fifo;
 	bool idma_ready;
@@ -357,6 +394,41 @@ static void decon8890_stop(struct decon8890 *ctx, bool idma)
 		decon8890_idma_stop(ctx);
 }
 
+/*
+ * Only while the controller is stopped: the PLL changes its rate and the
+ * video clock its source. The vendor kernel sets the same rate every time it
+ * has enabled the clocks.
+ */
+static void decon8890_set_vclk(struct decon8890 *ctx)
+{
+	const struct drm_display_mode *m = &ctx->crtc->base.state->adjusted_mode;
+	struct clk *vclk = ctx->clks[DECON8890_CLK_VCLK].clk;
+	unsigned long rate = 0;
+	int i, ret;
+
+	for (i = 0; i < ARRAY_SIZE(decon8890_vclk_rates); i++) {
+		const struct decon8890_vclk_rate *r = &decon8890_vclk_rates[i];
+
+		if (r->hdisplay == m->hdisplay && r->vdisplay == m->vdisplay &&
+		    r->dsc == !!ctx->crtc->dsc)
+			rate = r->rate;
+	}
+
+	if (!rate || !ctx->pll || !ctx->pll_mux || clk_get_rate(vclk) == rate)
+		return;
+
+	/* The PLL first: nothing runs from it until it is selected. */
+	ret = clk_set_rate(ctx->pll, rate);
+	if (!ret)
+		ret = clk_set_parent(ctx->pll_mux, ctx->pll);
+	if (ret || clk_get_rate(vclk) != rate)
+		dev_warn(ctx->dev,
+			 "the video clock runs at %lu Hz instead of %lu Hz (%d)\n",
+			 clk_get_rate(vclk), rate, ret);
+	else
+		dev_dbg(ctx->dev, "video clock set to %lu Hz\n", rate);
+}
+
 static void decon8890_atomic_enable(struct exynos_drm_crtc *crtc)
 {
 	struct decon8890 *ctx = crtc->ctx;
@@ -381,9 +453,11 @@ static void decon8890_atomic_enable(struct exynos_drm_crtc *crtc)
 			 "the boot loader left the controller running, restarting it\n");
 		decon8890_stop(ctx, true);
 		taken_over = true;
-	} else {
-		decon8890_reset(ctx);
 	}
+
+	/* Nothing is sent now. Like the vendor kernel: the clocks, a reset. */
+	decon8890_set_vclk(ctx);
+	decon8890_reset(ctx);
 
 	decon8890_cfg_all(ctx);
 	writel(readl(ctx->regs + DECON_GLOBAL_CONTROL) &
@@ -666,6 +740,15 @@ static int decon8890_probe(struct platform_device *pdev)
 	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(ctx->clks), ctx->clks);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to get the clocks\n");
+
+	ctx->pll = devm_clk_get_optional(dev, "pll");
+	if (IS_ERR(ctx->pll))
+		return dev_err_probe(dev, PTR_ERR(ctx->pll),
+				     "failed to get the PLL\n");
+	ctx->pll_mux = devm_clk_get_optional(dev, "pll-mux");
+	if (IS_ERR(ctx->pll_mux))
+		return dev_err_probe(dev, PTR_ERR(ctx->pll_mux),
+				     "failed to get the mux of the PLL\n");
 
 	/* The address registers of the IDMA channels are 32 bits wide. */
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
