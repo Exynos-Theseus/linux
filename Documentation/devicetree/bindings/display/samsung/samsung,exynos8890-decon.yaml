@@ -45,16 +45,22 @@ properties:
       - const: extra
 
   clocks:
+    minItems: 3
     items:
       - description: bus clock
       - description: engine clock
       - description: video clock
+      - description: PLL the video clock can be derived from
+      - description: mux which selects the oscillator or that PLL
 
   clock-names:
+    minItems: 3
     items:
       - const: pclk
       - const: eclk
       - const: vclk
+      - const: pll
+      - const: pll-mux
 
   power-domains:
     maxItems: 1
@@ -86,8 +92,10 @@ examples:
         interrupt-names = "fifo", "vstatus", "frame-done", "extra";
         clocks = <&cmu_disp0 CLK_GOUT_DISP0_PCLK_DECON0>,
                  <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_ECLK0>,
-                 <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_VCLK0>;
-        clock-names = "pclk", "eclk", "vclk";
+                 <&cmu_disp0 CLK_GOUT_DISP0_SCLK_DECON0_VCLK0>,
+                 <&cmu_disp0 CLK_FOUT_DISP_PLL>,
+                 <&cmu_disp0 CLK_MOUT_DISP0_DISP_PLL>;
+        clock-names = "pclk", "eclk", "vclk", "pll", "pll-mux";
     };
 
 ...
