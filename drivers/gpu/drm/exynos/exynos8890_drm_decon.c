@@ -94,14 +94,31 @@ struct decon8890 {
 };
 
 /*
- * Only the image format the boot loader uses has been seen on hardware: its
- * frame buffer is DRM_FORMAT_ARGB8888. The window copies without blending,
- * so the alpha byte is ignored and XRGB8888 is the same thing.
+ * The IDMA names its image formats like DRM does, from the most significant
+ * bit of a little-endian word down: the frame buffer of the boot loader is
+ * DRM_FORMAT_ARGB8888 and uses format 0, the one format seen on hardware so
+ * far. By the same naming format 1 is DRM_FORMAT_ABGR8888, red and blue
+ * swapped, which is the byte order of Android's RGBA_8888. The window copies
+ * without blending, so the alpha byte is ignored and each X format is the
+ * same thing as its A format.
  */
 static const u32 decon8890_formats[] = {
 	DRM_FORMAT_XRGB8888,
 	DRM_FORMAT_ARGB8888,
+	DRM_FORMAT_XBGR8888,
+	DRM_FORMAT_ABGR8888,
 };
+
+static u32 decon8890_img_format(u32 fourcc)
+{
+	switch (fourcc) {
+	case DRM_FORMAT_XBGR8888:
+	case DRM_FORMAT_ABGR8888:
+		return IDMA_IMG_FORMAT_ABGR8888;
+	default:
+		return IDMA_IMG_FORMAT_ARGB8888;
+	}
+}
 
 static void decon8890_rmw(void __iomem *reg, u32 mask, u32 val)
 {
@@ -524,6 +541,7 @@ static void decon8890_update_plane(struct exynos_drm_crtc *crtc,
 				to_exynos_plane_state(plane->base.state);
 	struct decon8890 *ctx = crtc->ctx;
 	struct drm_framebuffer *fb = state->base.fb;
+	u32 img_format = decon8890_img_format(fb->format->format);
 	unsigned int win = plane->index;
 	u32 val;
 
@@ -539,7 +557,7 @@ static void decon8890_update_plane(struct exynos_drm_crtc *crtc,
 		 IDMA_IN_CON_IN_IC_MAX_MASK | IDMA_IN_CON_AFBC_EN |
 		 IDMA_IN_CON_CHROMINANCE_STRIDE_EN |
 		 IDMA_IN_CON_BLOCKING_FEATURE_EN);
-	val |= IDMA_IN_CON_IMG_FORMAT(IDMA_IMG_FORMAT_ARGB8888) |
+	val |= IDMA_IN_CON_IMG_FORMAT(img_format) |
 	       IDMA_IN_CON_IN_IC_MAX_DEFAULT;
 	writel(val, ctx->idma + IDMA_IN_CON);
 
