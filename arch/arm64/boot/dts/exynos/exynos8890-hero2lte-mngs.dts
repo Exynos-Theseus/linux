@@ -61,3 +61,18 @@
 		};
 	};
 };
+
+/*
+ * The SRAM setup of the cluster: the boot loader leaves vdd_mngs at 712.5 mV,
+ * and for any voltage below 900 mV the vendor kernel writes these two values.
+ * They are written while a core of the cluster is online.
+ */
+&soc {
+	syscon@11850000 {
+		compatible = "samsung,exynos8890-mngs-sysreg", "syscon";
+		reg = <0x11850000 0x1044>;
+		clocks = <&cmu_mngs CLK_GOUT_MNGS_PCLK_SYSREG_MNGS>;
+		samsung,ema-con = <0x001095b9>;
+		samsung,assist-con = <0x0>;
+	};
+};
