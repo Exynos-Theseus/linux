@@ -219,6 +219,7 @@ properties:
       - qcom,kryo780
       - qcom,oryon
       - qcom,scorpion
+      - samsung,mongoose-m1
       - samsung,mongoose-m2
       - samsung,mongoose-m3
       - samsung,mongoose-m5
