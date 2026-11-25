@@ -819,6 +819,7 @@ config DRM_PANEL_SAMSUNG_S6E3HF4
 	depends on GPIOLIB
 	depends on OF
 	depends on DRM_MIPI_DSI
+	depends on BACKLIGHT_CLASS_DEVICE
 	select DRM_DISPLAY_HELPER
 	select DRM_DISPLAY_DSC_HELPER
 	help
