@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Samsung Galaxy S7 edge (SM-G935F): test variant of the -gpu variant with
+ * the four Samsung Mongoose M1 cores of the Exynos 8890.
+ *
+ * Copyright (C) 2026 Wilson Ying <wilson@exynos-theseus.org>
+ */
+
+#include "exynos8890-hero2lte-gpu.dts"
+
+/*
+ * The Mongoose M1 cores need CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM. They are
+ * started with PSCI CPU_ON like the Cortex-A53 cores; the secure firmware
+ * powers the cluster up. There are no operating points, clocks, supplies or
+ * idle states: the cores run at the clock rate and the vdd_mngs voltage the
+ * boot loader left, and only stop in WFI or through PSCI CPU_OFF.
+ */
+&{/cpus} {
+	cpu4: cpu@0 {
+		device_type = "cpu";
+		compatible = "samsung,mongoose-m1";
+		reg = <0x0>;
+		enable-method = "psci";
+	};
+
+	cpu5: cpu@1 {
+		device_type = "cpu";
+		compatible = "samsung,mongoose-m1";
+		reg = <0x1>;
+		enable-method = "psci";
+	};
+
+	cpu6: cpu@2 {
+		device_type = "cpu";
+		compatible = "samsung,mongoose-m1";
+		reg = <0x2>;
+		enable-method = "psci";
+	};
+
+	cpu7: cpu@3 {
+		device_type = "cpu";
+		compatible = "samsung,mongoose-m1";
+		reg = <0x3>;
+		enable-method = "psci";
+	};
+};
+
+&{/cpus/cpu-map} {
+	cluster1 {
+		core0 {
+			cpu = <&cpu4>;
+		};
+		core1 {
+			cpu = <&cpu5>;
+		};
+		core2 {
+			cpu = <&cpu6>;
+		};
+		core3 {
+			cpu = <&cpu7>;
+		};
+	};
+};
