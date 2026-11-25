@@ -37,6 +37,18 @@ config EXYNOS_USI
 	  This driver allows one to configure USI for desired protocol, which
 	  is usually done in USI node in Device Tree.
 
+config EXYNOS8890_MNGS_SYSREG
+	bool "Exynos 8890 Mongoose cluster SRAM setup"
+	depends on ARM64 && (ARCH_EXYNOS || COMPILE_TEST)
+	select MFD_SYSCON
+	help
+	  Set up the SRAMs of the cluster of Samsung Mongoose M1 cores of the
+	  Exynos 8890 (MNGS_EMA_CON and MNGS_ASSIST_CON of SYSREG_MNGS) with
+	  the values the device tree gives for the voltage the board runs the
+	  cluster at, when a core of the cluster comes online.
+
+	  Say Y if the kernel brings up the Mongoose M1 cores of an Exynos 8890.
+
 config EXYNOS_PMU
 	bool "Exynos PMU controller driver" if COMPILE_TEST
 	depends on ARCH_EXYNOS || ((ARM || ARM64) && COMPILE_TEST)
