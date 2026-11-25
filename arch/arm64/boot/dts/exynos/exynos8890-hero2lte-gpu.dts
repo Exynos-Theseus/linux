@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Samsung Galaxy S7 edge (SM-G935F): test variant of the -wifi variant with
+ * the Mali-T880 GPU enabled.
+ *
+ * Copyright (C) 2026 Wilson Ying <wilson@exynos-theseus.org>
+ */
+
+#include "exynos8890-hero2lte-wifi.dts"
+
+&gpu {
+	/*
+	 * No operating points and no assigned clock rate: the GPU runs at the
+	 * rate of the G3D clocks and the vdd_g3d voltage the boot loader left.
+	 * Nothing may change the rate before there is a table of voltages to
+	 * go with it.
+	 */
+	mali-supply = <&s2mps16_buck6>;
+
+	status = "okay";
+};
