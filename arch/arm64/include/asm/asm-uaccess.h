@@ -34,20 +34,29 @@
 	isb
 	.endm
 
+	/*
+	 * Branch over the sequence instead of wrapping it in an alternative:
+	 * __uaccess_ttbr0_{disable,enable} may contain alternatives of their
+	 * own, and alternatives cannot be nested.
+	 */
 	.macro	uaccess_ttbr0_disable, tmp1, tmp2
-alternative_if_not ARM64_HAS_PAN
+alternative_if ARM64_HAS_PAN
+	b	.Luaccess_ttbr0_disable_done\@
+alternative_else_nop_endif
 	save_and_disable_irq \tmp2		// avoid preemption
 	__uaccess_ttbr0_disable \tmp1
 	restore_irq \tmp2
-alternative_else_nop_endif
+.Luaccess_ttbr0_disable_done\@:
 	.endm
 
 	.macro	uaccess_ttbr0_enable, tmp1, tmp2, tmp3
-alternative_if_not ARM64_HAS_PAN
+alternative_if ARM64_HAS_PAN
+	b	.Luaccess_ttbr0_enable_done\@
+alternative_else_nop_endif
 	save_and_disable_irq \tmp3		// avoid preemption
 	__uaccess_ttbr0_enable \tmp1, \tmp2
 	restore_irq \tmp3
-alternative_else_nop_endif
+.Luaccess_ttbr0_enable_done\@:
 	.endm
 #else
 	.macro	uaccess_ttbr0_disable, tmp1, tmp2
