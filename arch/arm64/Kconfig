@@ -1425,6 +1425,29 @@ config ROCKCHIP_ERRATUM_3588001
 
 	  If unsure, say Y.
 
+config SAMSUNG_MONGOOSE_M1_ERRATUM
+	bool "Samsung Mongoose M1: TLB conflict aborts"
+	help
+	  The Samsung Mongoose M1 cores (the big cores of the Exynos 8890)
+	  can raise a TLB conflict abort on a translation that software has
+	  not mapped twice. Without a workaround, Linux kills the task or,
+	  in the kernel, oopses. Samsung has not documented the erratum; the
+	  workaround follows the one in the vendor kernel of the SoC:
+
+	  - a TLB conflict abort invalidates the local TLB and retries the
+	    access, and is reported (rate limited) with a per-CPU count;
+	  - every write of TTBR1_EL1 (where the ASID lives) is fenced by
+	    local TLB invalidations;
+	  - an exception entry from AArch32 EL0 invalidates the TLB entries
+	    of the kernel stack page before the first store to it.
+
+	  The workaround is enabled when a Mongoose M1 core comes up during
+	  boot, and then applies to all CPUs. An M1 core can be brought up
+	  after boot only if another M1 core was online at the end of boot.
+
+	  Say Y only for kernels that run on an Exynos 8890 with its big
+	  cores enabled; if unsure, say N.
+
 config SOCIONEXT_SYNQUACER_PREITS
 	bool "Socionext Synquacer: Workaround for GICv3 pre-ITS"
 	default y

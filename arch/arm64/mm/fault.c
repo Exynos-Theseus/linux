@@ -811,6 +811,41 @@ static int do_bad(unsigned long far, unsigned long esr, struct pt_regs *regs)
 	return 1; /* "fault" */
 }
 
+#ifdef CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM
+static DEFINE_PER_CPU(unsigned long, m1_tlb_conflicts);
+
+/*
+ * Samsung Mongoose M1 can raise a TLB conflict abort for a translation that
+ * was never mapped twice. Drop the TLB entries of this CPU and retry the
+ * access, the way the vendor kernel does. Once the erratum has been detected
+ * this is done on every CPU: a task can be preempted and migrated between the
+ * abort and this handler, and invalidating the TLB of an unaffected CPU is
+ * harmless.
+ */
+static int do_tlb_conflict(unsigned long far, unsigned long esr,
+			   struct pt_regs *regs)
+{
+	unsigned long count;
+	unsigned int cpu;
+
+	if (!cpus_have_cap(ARM64_WORKAROUND_SAMSUNG_M1_TLB_CONFLICT))
+		return 1;
+
+	preempt_disable();
+	local_flush_tlb_all();
+	count = this_cpu_inc_return(m1_tlb_conflicts);
+	cpu = smp_processor_id();
+	preempt_enable();
+
+	pr_warn_ratelimited("CPU%u: TLB conflict abort at 0x%016lx (ESR 0x%08lx) from %s, retried; %lu on this CPU\n",
+			    cpu, far, esr, user_mode(regs) ? "EL0" : "EL1",
+			    count);
+	return 0;
+}
+#else
+#define do_tlb_conflict do_bad
+#endif
+
 static int do_sea(unsigned long far, unsigned long esr, struct pt_regs *regs)
 {
 	const struct fault_info *inf;
@@ -907,7 +942,7 @@ static const struct fault_info fault_info[] = {
 	{ do_bad,		SIGKILL, SI_KERNEL,	"unknown 45"			},
 	{ do_bad,		SIGKILL, SI_KERNEL,	"unknown 46"			},
 	{ do_bad,		SIGKILL, SI_KERNEL,	"unknown 47"			},
-	{ do_bad,		SIGKILL, SI_KERNEL,	"TLB conflict abort"		},
+	{ do_tlb_conflict,	SIGKILL, SI_KERNEL,	"TLB conflict abort"		},
 	{ do_bad,		SIGKILL, SI_KERNEL,	"Unsupported atomic hardware update fault"	},
 	{ do_bad,		SIGKILL, SI_KERNEL,	"unknown 50"			},
 	{ do_bad,		SIGKILL, SI_KERNEL,	"unknown 51"			},

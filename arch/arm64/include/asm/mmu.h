@@ -114,5 +114,26 @@ static inline void kpti_install_ng_mappings(void) {}
 
 extern bool page_alloc_available;
 
+/*
+ * Write TTBR1_EL1. With TCR_EL1.A1 set the ASID lives in TTBR1_EL1, so this is
+ * also how the ASID changes. Samsung Mongoose M1 needs such a write fenced by
+ * local TLB invalidations, or a later walk can raise a TLB conflict abort; the
+ * sequence (TLBI VAE1 of address 0, ASID 0 around the write) is that of the
+ * vendor kernel. See also the msr_ttbr1_el1 assembler macro.
+ */
+static __always_inline void write_ttbr1_el1(u64 ttbr1)
+{
+	if (IS_ENABLED(CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM))
+		asm volatile(ALTERNATIVE("nop\n nop\n nop",
+					 "tlbi vae1, xzr\n dsb nsh\n tlbi vae1, xzr",
+					 ARM64_WORKAROUND_SAMSUNG_M1_TLB_CONFLICT)
+			     "\n msr ttbr1_el1, %0\n"
+			     ALTERNATIVE("nop", "tlbi vae1, xzr",
+					 ARM64_WORKAROUND_SAMSUNG_M1_TLB_CONFLICT)
+			     : : "r" (ttbr1));
+	else
+		write_sysreg(ttbr1, ttbr1_el1);
+}
+
 #endif	/* !__ASSEMBLY__ */
 #endif

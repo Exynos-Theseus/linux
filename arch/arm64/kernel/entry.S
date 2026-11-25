@@ -54,6 +54,23 @@
 .Lskip_tramp_vectors_cleanup\@:
 	.endif
 
+#ifdef CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM
+	.if	\el == 0 && \regsize == 32
+alternative_if ARM64_WORKAROUND_SAMSUNG_M1_TLB_CONFLICT
+	/*
+	 * Samsung Mongoose M1: drop the TLB entries of the kernel stack page
+	 * (all ASIDs) before the first store to it; a TLB conflict abort here
+	 * could not be handled. x30 is not part of the AArch32 register file.
+	 */
+	mov	x30, sp
+	ubfx	x30, x30, #12, #44
+	tlbi	vaae1, x30
+	dsb	nsh
+	mov	x30, xzr
+alternative_else_nop_endif
+	.endif
+#endif
+
 	sub	sp, sp, #PT_REGS_SIZE
 	/*
 	 * Test whether the SP has overflowed, without corrupting a GPR.
@@ -623,7 +640,7 @@ SYM_CODE_END(ret_to_user)
 	mrs	\tmp, ttbr1_el1
 	add	\tmp, \tmp, #TRAMP_SWAPPER_OFFSET
 	bic	\tmp, \tmp, #USER_ASID_FLAG
-	msr	ttbr1_el1, \tmp
+	msr_ttbr1_el1 \tmp
 #ifdef CONFIG_QCOM_FALKOR_ERRATUM_1003
 alternative_if ARM64_WORKAROUND_QCOM_FALKOR_E1003
 	/* ASID already in \tmp[63:48] */
@@ -643,7 +660,7 @@ alternative_else_nop_endif
 	mrs	\tmp, ttbr1_el1
 	sub	\tmp, \tmp, #TRAMP_SWAPPER_OFFSET
 	orr	\tmp, \tmp, #USER_ASID_FLAG
-	msr	ttbr1_el1, \tmp
+	msr_ttbr1_el1 \tmp
 	/*
 	 * We avoid running the post_ttbr_update_workaround here because
 	 * it's only needed by Cavium ThunderX, which requires KPTI to be

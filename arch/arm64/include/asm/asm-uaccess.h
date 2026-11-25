@@ -19,7 +19,7 @@
 	sub	\tmp1, \tmp1, #RESERVED_SWAPPER_OFFSET	// reserved_pg_dir
 	msr	ttbr0_el1, \tmp1			// set reserved TTBR0_EL1
 	add	\tmp1, \tmp1, #RESERVED_SWAPPER_OFFSET
-	msr	ttbr1_el1, \tmp1		// set reserved ASID
+	msr_ttbr1_el1 \tmp1			// set reserved ASID
 	isb
 	.endm
 
@@ -29,7 +29,7 @@
 	mrs	\tmp2, ttbr1_el1
 	extr    \tmp2, \tmp2, \tmp1, #48
 	ror     \tmp2, \tmp2, #16
-	msr	ttbr1_el1, \tmp2		// set the active ASID
+	msr_ttbr1_el1 \tmp2			// set the active ASID
 	msr	ttbr0_el1, \tmp1		// set the non-PAN TTBR0_EL1
 	isb
 	.endm

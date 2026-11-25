@@ -447,6 +447,27 @@ alternative_endif
 	.endm
 
 /*
+ * msr_ttbr1_el1 - write TTBR1_EL1 (and with it the ASID), fenced by the local
+ * TLB invalidations the Samsung Mongoose M1 TLB conflict erratum needs; see
+ * write_ttbr1_el1() in asm/mmu.h.
+ */
+	.macro	msr_ttbr1_el1, reg
+#ifdef CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM
+alternative_if ARM64_WORKAROUND_SAMSUNG_M1_TLB_CONFLICT
+	tlbi	vae1, xzr
+	dsb	nsh
+	tlbi	vae1, xzr
+alternative_else_nop_endif
+#endif
+	msr	ttbr1_el1, \reg
+#ifdef CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM
+alternative_if ARM64_WORKAROUND_SAMSUNG_M1_TLB_CONFLICT
+	tlbi	vae1, xzr
+alternative_else_nop_endif
+#endif
+	.endm
+
+/*
  * load_ttbr1 - install @pgtbl as a TTBR1 page table
  * pgtbl preserved
  * tmp1/tmp2 clobbered, either may overlap with pgtbl

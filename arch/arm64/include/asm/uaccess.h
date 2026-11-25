@@ -66,7 +66,7 @@ static inline void __uaccess_ttbr0_disable(void)
 	/* reserved_pg_dir placed before swapper_pg_dir */
 	write_sysreg(ttbr - RESERVED_SWAPPER_OFFSET, ttbr0_el1);
 	/* Set reserved ASID */
-	write_sysreg(ttbr, ttbr1_el1);
+	write_ttbr1_el1(ttbr);
 	isb();
 	local_irq_restore(flags);
 }
@@ -87,7 +87,7 @@ static inline void __uaccess_ttbr0_enable(void)
 	ttbr1 = read_sysreg(ttbr1_el1);
 	ttbr1 &= ~TTBR_ASID_MASK;		/* safety measure */
 	ttbr1 |= ttbr0 & TTBR_ASID_MASK;
-	write_sysreg(ttbr1, ttbr1_el1);
+	write_ttbr1_el1(ttbr1);
 
 	/* Restore user page table */
 	write_sysreg(ttbr0, ttbr0_el1);

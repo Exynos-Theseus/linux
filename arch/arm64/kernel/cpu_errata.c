@@ -832,6 +832,13 @@ const struct arm64_cpu_capabilities arm64_errata[] = {
 		ERRATA_MIDR_ALL_VERSIONS(MIDR_NVIDIA_CARMEL),
 	},
 #endif
+#ifdef CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM
+	{
+		.desc = "Samsung Mongoose M1 TLB conflict abort",
+		.capability = ARM64_WORKAROUND_SAMSUNG_M1_TLB_CONFLICT,
+		ERRATA_MIDR_ALL_VERSIONS(MIDR_SAMSUNG_MONGOOSE_M1),
+	},
+#endif
 #ifdef CONFIG_ARM64_WORKAROUND_TRBE_OVERWRITE_FILL_MODE
 	{
 		/*
