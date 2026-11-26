@@ -16,11 +16,12 @@
 #include <dt-bindings/clock/samsung,exynos8890-cmu.h>
 
 #include "clk.h"
+#include "clk-cpu.h"
 
 /* NOTE: Must be equal to the last clock ID increased by one */
 #define TOP_NR_CLK	(CLK_GOUT_TOP_SCLK_PROMISE_DISP + 1)
 #define PERIS_NR_CLK	(CLK_GOUT_PERIS_SCLK_PROMISE_PERIS + 1)
-#define APOLLO_NR_CLK	(CLK_GOUT_APOLLO_SCLK_PROMISE_APOLLO + 1)
+#define APOLLO_NR_CLK	(CLK_APOLLO_CPUCLK + 1)
 #define AUD_NR_CLK	(CLK_GOUT_AUD_SCLK_I2S_BCLK + 1)
 #define BUS0_NR_CLK	(CLK_GOUT_BUS0_ACLK_TREX_P_BUS0 + 1)
 #define BUS1_NR_CLK	(CLK_GOUT_BUS1_ACLK_TREX_P_BUS1 + 1)
@@ -34,7 +35,7 @@
 #define MIF1_NR_CLK	(CLK_GOUT_MIF1_RCLK_DREX + 1)
 #define MIF2_NR_CLK	(CLK_GOUT_MIF2_RCLK_DREX + 1)
 #define MIF3_NR_CLK	(CLK_GOUT_MIF3_RCLK_DREX + 1)
-#define MNGS_NR_CLK	(CLK_GOUT_MNGS_SCLK_PROMISE0_MNGS + 1)
+#define MNGS_NR_CLK	(CLK_MNGS_CPUCLK + 1)
 #define PERIC0_NR_CLK	(CLK_GOUT_PERIC0_SCLK_PWM + 1)
 #define PERIC1_NR_CLK	(CLK_GOUT_PERIC1_SCLK_UART5 + 1)
 
@@ -3089,8 +3090,9 @@ PNAME(apollo_mux_apollo_p)		= { "mout_apollo_apollo_pll",
 					    "mout_apollo_bus_pll_apollo_user" };
 
 static const struct samsung_mux_clock apollo_mux_clks[] __initconst = {
-	MUX(CLK_MOUT_APOLLO_APOLLO_PLL, "mout_apollo_apollo_pll",
-	    apollo_mux_apollo_pll_p, CLK_CON_MUX_APOLLO_PLL, 12, 1),
+	MUX_F(CLK_MOUT_APOLLO_APOLLO_PLL, "mout_apollo_apollo_pll",
+	      apollo_mux_apollo_pll_p, CLK_CON_MUX_APOLLO_PLL, 12, 1,
+	      CLK_SET_RATE_PARENT | CLK_RECALC_NEW_RATES, 0),
 	MUX(CLK_MOUT_APOLLO_BUS_PLL_APOLLO_USER,
 	    "mout_apollo_bus_pll_apollo_user", apollo_mux_bus_pll_apollo_user_p,
 	    CLK_CON_MUX_BUS_PLL_APOLLO_USER, 12, 1),
@@ -3099,26 +3101,67 @@ static const struct samsung_mux_clock apollo_mux_clks[] __initconst = {
 };
 
 static const struct samsung_div_clock apollo_div_clks[] __initconst = {
-	DIV(CLK_DOUT_APOLLO_APOLLO, "dout_apollo_apollo", "mout_apollo_apollo",
-	    CLK_CON_DIV_APOLLO, 0, 6),
-	DIV(CLK_DOUT_APOLLO_ACLK_APOLLO, "dout_apollo_aclk_apollo",
-	    "dout_apollo_apollo", CLK_CON_DIV_ACLK_APOLLO, 0, 3),
-	DIV(CLK_DOUT_APOLLO_ATCLK_APOLLO, "dout_apollo_atclk_apollo",
-	    "dout_apollo_apollo", CLK_CON_DIV_ATCLK_APOLLO, 0, 4),
-	DIV(CLK_DOUT_APOLLO_PCLK_DBG_APOLLO, "dout_apollo_pclk_dbg_apollo",
-	    "dout_apollo_apollo", CLK_CON_DIV_PCLK_DBG_APOLLO, 0, 4),
-	DIV(CLK_DOUT_APOLLO_PCLK_APOLLO, "dout_apollo_pclk_apollo",
-	    "dout_apollo_apollo", CLK_CON_DIV_PCLK_APOLLO, 0, 4),
-	DIV(CLK_DOUT_APOLLO_CNTCLK_APOLLO, "dout_apollo_cntclk_apollo",
-	    "dout_apollo_apollo", CLK_CON_DIV_CNTCLK_APOLLO, 0, 4),
-	DIV(CLK_DOUT_APOLLO_APOLLO_RUN_MONITOR,
-	    "dout_apollo_apollo_run_monitor", "dout_apollo_apollo",
-	    CLK_CON_DIV_APOLLO_RUN_MONITOR, 0, 3),
-	DIV(CLK_DOUT_APOLLO_SCLK_PROMISE_APOLLO,
-	    "dout_apollo_sclk_promise_apollo", "mout_apollo_apollo",
-	    CLK_CON_DIV_SCLK_PROMISE_APOLLO, 0, 3),
-	DIV(CLK_DOUT_APOLLO_APOLLO_PLL, "dout_apollo_apollo_pll",
-	    "mout_apollo_apollo", CLK_CON_DIV_APOLLO_PLL, 0, 3),
+	DIV_F(CLK_DOUT_APOLLO_APOLLO, "dout_apollo_apollo", "mout_apollo_apollo",
+	      CLK_CON_DIV_APOLLO, 0, 6,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_ACLK_APOLLO, "dout_apollo_aclk_apollo",
+	      "dout_apollo_apollo", CLK_CON_DIV_ACLK_APOLLO, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_ATCLK_APOLLO, "dout_apollo_atclk_apollo",
+	      "dout_apollo_apollo", CLK_CON_DIV_ATCLK_APOLLO, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_PCLK_DBG_APOLLO, "dout_apollo_pclk_dbg_apollo",
+	      "dout_apollo_apollo", CLK_CON_DIV_PCLK_DBG_APOLLO, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_PCLK_APOLLO, "dout_apollo_pclk_apollo",
+	      "dout_apollo_apollo", CLK_CON_DIV_PCLK_APOLLO, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_CNTCLK_APOLLO, "dout_apollo_cntclk_apollo",
+	      "dout_apollo_apollo", CLK_CON_DIV_CNTCLK_APOLLO, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_APOLLO_RUN_MONITOR,
+	      "dout_apollo_apollo_run_monitor", "dout_apollo_apollo",
+	      CLK_CON_DIV_APOLLO_RUN_MONITOR, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_SCLK_PROMISE_APOLLO,
+	      "dout_apollo_sclk_promise_apollo", "mout_apollo_apollo",
+	      CLK_CON_DIV_SCLK_PROMISE_APOLLO, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_APOLLO_APOLLO_PLL, "dout_apollo_apollo_pll",
+	      "mout_apollo_apollo", CLK_CON_DIV_APOLLO_PLL, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+};
+
+/*
+ * Divider ratios (register values) of the Cortex-A53 cluster per CPU clock
+ * rate, as the vendor kernel programs them (ECT of the boot loader).
+ */
+#define E8890_APOLLO_DIV(aclk, pclk, atclk, pclkdbg, cntclk, pll, promise,	\
+			 runmon)						\
+	(((aclk) << 0) | ((pclk) << 4) | ((atclk) << 8) | ((pclkdbg) << 12) |	\
+	 ((cntclk) << 16) | ((pll) << 20) | ((promise) << 24) |		\
+	 ((unsigned long)(runmon) << 28))
+
+static const struct exynos_cpuclk_cfg_data apollo_cpuclk_d[] __initconst = {
+	{ 1586000, E8890_APOLLO_DIV(2, 9, 5, 9, 5, 1, 4, 5), },
+	{ 1482000, E8890_APOLLO_DIV(2, 8, 5, 8, 5, 1, 4, 5), },
+	{ 1378000, E8890_APOLLO_DIV(2, 8, 5, 8, 5, 1, 4, 5), },
+	{ 1274000, E8890_APOLLO_DIV(2, 8, 5, 8, 5, 1, 3, 5), },
+	{ 1170000, E8890_APOLLO_DIV(2, 7, 5, 7, 5, 1, 3, 5), },
+	{ 1066000, E8890_APOLLO_DIV(2, 7, 5, 7, 5, 1, 3, 5), },
+	{  962000, E8890_APOLLO_DIV(2, 7, 5, 7, 5, 1, 3, 5), },
+	{  858000, E8890_APOLLO_DIV(2, 7, 5, 7, 5, 1, 2, 5), },
+	{  754000, E8890_APOLLO_DIV(2, 7, 5, 7, 5, 1, 2, 5), },
+	{  650000, E8890_APOLLO_DIV(2, 7, 4, 7, 4, 1, 2, 4), },
+	{  546000, E8890_APOLLO_DIV(2, 6, 4, 6, 4, 1, 1, 4), },
+	{  442000, E8890_APOLLO_DIV(2, 5, 4, 5, 4, 1, 1, 4), },
+	{ 0 },
+};
+
+static const struct samsung_cpu_clock apollo_cpu_clks[] __initconst = {
+	CPU_CLK(CLK_APOLLO_CPUCLK, "apolloclk", CLK_MOUT_APOLLO_APOLLO_PLL,
+		CLK_MOUT_APOLLO_BUS_PLL_APOLLO_USER, 0, 0x0,
+		CPUCLK_LAYOUT_E8890_APOLLO, apollo_cpuclk_d),
 };
 
 static const struct samsung_gate_clock apollo_gate_clks[] __initconst = {
@@ -3182,6 +3225,8 @@ static const struct samsung_cmu_info apollo_cmu_info __initconst = {
 	.nr_div_clks		= ARRAY_SIZE(apollo_div_clks),
 	.gate_clks		= apollo_gate_clks,
 	.nr_gate_clks		= ARRAY_SIZE(apollo_gate_clks),
+	.cpu_clks		= apollo_cpu_clks,
+	.nr_cpu_clks		= ARRAY_SIZE(apollo_cpu_clks),
 	.nr_clk_ids		= APOLLO_NR_CLK,
 	.clk_regs		= apollo_clk_regs,
 	.nr_clk_regs		= ARRAY_SIZE(apollo_clk_regs),
@@ -7835,8 +7880,9 @@ PNAME(mngs_mux_mngs_p)			= { "mout_mngs_mngs_pll",
 					    "mout_mngs_bus_pll_mngs_user" };
 
 static const struct samsung_mux_clock mngs_mux_clks[] __initconst = {
-	MUX(CLK_MOUT_MNGS_MNGS_PLL, "mout_mngs_mngs_pll", mngs_mux_mngs_pll_p,
-	    CLK_CON_MUX_MNGS_PLL, 12, 1),
+	MUX_F(CLK_MOUT_MNGS_MNGS_PLL, "mout_mngs_mngs_pll", mngs_mux_mngs_pll_p,
+	      CLK_CON_MUX_MNGS_PLL, 12, 1,
+	      CLK_SET_RATE_PARENT | CLK_RECALC_NEW_RATES, 0),
 	MUX(CLK_MOUT_MNGS_BUS_PLL_MNGS_USER, "mout_mngs_bus_pll_mngs_user",
 	    mngs_mux_bus_pll_mngs_user_p, CLK_CON_MUX_BUS_PLL_MNGS_USER, 12, 1),
 	MUX(CLK_MOUT_MNGS_MNGS, "mout_mngs_mngs", mngs_mux_mngs_p,
@@ -7844,37 +7890,91 @@ static const struct samsung_mux_clock mngs_mux_clks[] __initconst = {
 };
 
 static const struct samsung_div_clock mngs_div_clks[] __initconst = {
-	DIV(CLK_DOUT_MNGS_MNGS, "dout_mngs_mngs", "mout_mngs_mngs",
-	    CLK_CON_DIV_MNGS, 0, 6),
-	DIV(CLK_DOUT_MNGS_ACLK_MNGS, "dout_mngs_aclk_mngs", "dout_mngs_mngs",
-	    CLK_CON_DIV_ACLK_MNGS, 0, 4),
-	DIV(CLK_DOUT_MNGS_ATCLK_MNGS_CORE, "dout_mngs_atclk_mngs_core",
-	    "dout_mngs_mngs", CLK_CON_DIV_ATCLK_MNGS_CORE, 0, 4),
-	DIV(CLK_DOUT_MNGS_ATCLK_MNGS_SOC, "dout_mngs_atclk_mngs_soc",
-	    "dout_mngs_mngs", CLK_CON_DIV_ATCLK_MNGS_SOC, 0, 6),
-	DIV(CLK_DOUT_MNGS_ATCLK_MNGS_CSSYS_TRACECLK,
-	    "dout_mngs_atclk_mngs_cssys_traceclk", "dout_mngs_atclk_mngs_soc",
-	    CLK_CON_DIV_ATCLK_MNGS_CSSYS_TRACECLK, 0, 4),
-	DIV(CLK_DOUT_MNGS_ATCLK_MNGS_ASYNCATB_CAM1,
-	    "dout_mngs_atclk_mngs_asyncatb_cam1", "dout_mngs_atclk_mngs_soc",
-	    CLK_CON_DIV_ATCLK_MNGS_ASYNCATB_CAM1, 0, 4),
-	DIV(CLK_DOUT_MNGS_ATCLK_MNGS_ASYNCATB_AUD,
-	    "dout_mngs_atclk_mngs_asyncatb_aud", "dout_mngs_atclk_mngs_soc",
-	    CLK_CON_DIV_ATCLK_MNGS_ASYNCATB_AUD, 0, 4),
-	DIV(CLK_DOUT_MNGS_PCLK_DBG_MNGS, "dout_mngs_pclk_dbg_mngs",
-	    "dout_mngs_mngs", CLK_CON_DIV_PCLK_DBG_MNGS, 0, 6),
-	DIV(CLK_DOUT_MNGS_PCLK_RUN_MONITOR, "dout_mngs_pclk_run_monitor",
-	    "dout_mngs_pclk_dbg_mngs", CLK_CON_DIV_PCLK_RUN_MONITOR, 0, 3),
-	DIV(CLK_DOUT_MNGS_PCLK_MNGS, "dout_mngs_pclk_mngs", "dout_mngs_mngs",
-	    CLK_CON_DIV_PCLK_MNGS, 0, 6),
-	DIV(CLK_DOUT_MNGS_CNTCLK_MNGS, "dout_mngs_cntclk_mngs",
-	    "dout_mngs_mngs", CLK_CON_DIV_CNTCLK_MNGS, 0, 4),
-	DIV(CLK_DOUT_MNGS_MNGS_RUN_MONITOR, "dout_mngs_mngs_run_monitor",
-	    "dout_mngs_mngs", CLK_CON_DIV_MNGS_RUN_MONITOR, 0, 3),
-	DIV(CLK_DOUT_MNGS_SCLK_PROMISE_MNGS, "dout_mngs_sclk_promise_mngs",
-	    "mout_mngs_mngs", CLK_CON_DIV_SCLK_PROMISE_MNGS, 0, 3),
-	DIV(CLK_DOUT_MNGS_MNGS_PLL, "dout_mngs_mngs_pll", "mout_mngs_mngs",
-	    CLK_CON_DIV_MNGS_PLL, 0, 3),
+	DIV_F(CLK_DOUT_MNGS_MNGS, "dout_mngs_mngs", "mout_mngs_mngs",
+	      CLK_CON_DIV_MNGS, 0, 6,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_ACLK_MNGS, "dout_mngs_aclk_mngs", "dout_mngs_mngs",
+	      CLK_CON_DIV_ACLK_MNGS, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_ATCLK_MNGS_CORE, "dout_mngs_atclk_mngs_core",
+	      "dout_mngs_mngs", CLK_CON_DIV_ATCLK_MNGS_CORE, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_ATCLK_MNGS_SOC, "dout_mngs_atclk_mngs_soc",
+	      "dout_mngs_mngs", CLK_CON_DIV_ATCLK_MNGS_SOC, 0, 6,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_ATCLK_MNGS_CSSYS_TRACECLK,
+	      "dout_mngs_atclk_mngs_cssys_traceclk", "dout_mngs_atclk_mngs_soc",
+	      CLK_CON_DIV_ATCLK_MNGS_CSSYS_TRACECLK, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_ATCLK_MNGS_ASYNCATB_CAM1,
+	      "dout_mngs_atclk_mngs_asyncatb_cam1", "dout_mngs_atclk_mngs_soc",
+	      CLK_CON_DIV_ATCLK_MNGS_ASYNCATB_CAM1, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_ATCLK_MNGS_ASYNCATB_AUD,
+	      "dout_mngs_atclk_mngs_asyncatb_aud", "dout_mngs_atclk_mngs_soc",
+	      CLK_CON_DIV_ATCLK_MNGS_ASYNCATB_AUD, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_PCLK_DBG_MNGS, "dout_mngs_pclk_dbg_mngs",
+	      "dout_mngs_mngs", CLK_CON_DIV_PCLK_DBG_MNGS, 0, 6,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_PCLK_RUN_MONITOR, "dout_mngs_pclk_run_monitor",
+	      "dout_mngs_pclk_dbg_mngs", CLK_CON_DIV_PCLK_RUN_MONITOR, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_PCLK_MNGS, "dout_mngs_pclk_mngs", "dout_mngs_mngs",
+	      CLK_CON_DIV_PCLK_MNGS, 0, 6,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_CNTCLK_MNGS, "dout_mngs_cntclk_mngs",
+	      "dout_mngs_mngs", CLK_CON_DIV_CNTCLK_MNGS, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_MNGS_RUN_MONITOR, "dout_mngs_mngs_run_monitor",
+	      "dout_mngs_mngs", CLK_CON_DIV_MNGS_RUN_MONITOR, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_SCLK_PROMISE_MNGS, "dout_mngs_sclk_promise_mngs",
+	      "mout_mngs_mngs", CLK_CON_DIV_SCLK_PROMISE_MNGS, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_MNGS_MNGS_PLL, "dout_mngs_mngs_pll", "mout_mngs_mngs",
+	      CLK_CON_DIV_MNGS_PLL, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+};
+
+/*
+ * Divider ratios (register values) of the Mongoose cluster per CPU clock rate,
+ * as the vendor kernel programs them (ECT of the boot loader).
+ */
+#define E8890_MNGS_DIV(mngs, aclk, pclk, atclk_core, pclkdbg, cntclk, pll,	\
+		       promise, atclk_soc, traceclk, cam1, aud)		\
+	(((unsigned long)(mngs) << 0) | ((unsigned long)(aclk) << 4) |		\
+	 ((unsigned long)(pclk) << 8) | ((unsigned long)(atclk_core) << 12) |	\
+	 ((unsigned long)(pclkdbg) << 16) | ((unsigned long)(cntclk) << 20) |	\
+	 ((unsigned long)(pll) << 24) | ((unsigned long)(promise) << 28) |	\
+	 ((unsigned long)(atclk_soc) << 32) |					\
+	 ((unsigned long)(traceclk) << 36) |					\
+	 ((unsigned long)(cam1) << 40) | ((unsigned long)(aud) << 44))
+
+static const struct exynos_cpuclk_cfg_data mngs_cpuclk_d[] __initconst = {
+	{ 2288000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 6, 3, 3, 7, 7), },
+	{ 2184000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 6, 3, 3, 7, 7), },
+	{ 2080000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 6, 3, 3, 7, 7), },
+	{ 1976000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 5, 3, 3, 7, 7), },
+	{ 1872000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 5, 3, 3, 7, 7), },
+	{ 1768000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 5, 3, 3, 7, 7), },
+	{ 1664000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 4, 3, 3, 7, 7), },
+	{ 1560000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 4, 3, 3, 7, 7), },
+	{ 1456000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 4, 3, 3, 7, 7), },
+	{ 1352000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 3, 3, 3, 7, 7), },
+	{ 1248000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 3, 3, 3, 7, 7), },
+	{ 1144000, E8890_MNGS_DIV(0, 2, 7, 4, 7, 7, 1, 3, 3, 3, 7, 7), },
+	{ 1040000, E8890_MNGS_DIV(0, 2, 6, 4, 7, 7, 1, 3, 3, 3, 7, 7), },
+	{  936000, E8890_MNGS_DIV(0, 2, 6, 4, 7, 6, 1, 2, 3, 3, 7, 7), },
+	{  832000, E8890_MNGS_DIV(0, 2, 5, 4, 7, 6, 1, 2, 3, 3, 7, 7), },
+	{  728000, E8890_MNGS_DIV(0, 2, 5, 4, 7, 5, 1, 2, 3, 3, 7, 7), },
+	{ 0 },
+};
+
+static const struct samsung_cpu_clock mngs_cpu_clks[] __initconst = {
+	CPU_CLK(CLK_MNGS_CPUCLK, "mngsclk", CLK_MOUT_MNGS_MNGS_PLL,
+		CLK_MOUT_MNGS_BUS_PLL_MNGS_USER, 0, 0x0,
+		CPUCLK_LAYOUT_E8890_MNGS, mngs_cpuclk_d),
 };
 
 static const struct samsung_gate_clock mngs_gate_clks[] __initconst = {
@@ -8019,6 +8119,8 @@ static const struct samsung_cmu_info mngs_cmu_info __initconst = {
 	.nr_div_clks		= ARRAY_SIZE(mngs_div_clks),
 	.gate_clks		= mngs_gate_clks,
 	.nr_gate_clks		= ARRAY_SIZE(mngs_gate_clks),
+	.cpu_clks		= mngs_cpu_clks,
+	.nr_cpu_clks		= ARRAY_SIZE(mngs_cpu_clks),
 	.nr_clk_ids		= MNGS_NR_CLK,
 	.clk_regs		= mngs_clk_regs,
 	.nr_clk_regs		= ARRAY_SIZE(mngs_clk_regs),

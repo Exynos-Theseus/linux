@@ -32,6 +32,7 @@
 #include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/slab.h>
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
@@ -40,6 +41,16 @@
 #include "clk-cpu.h"
 
 struct exynos_cpuclk;
+
+/**
+ * struct exynos_cpuclk_div - a divider register of the CPU clock block
+ * @offset: offset of the register
+ * @width: width of the ratio field, which starts at bit 0
+ */
+struct exynos_cpuclk_div {
+	u16 offset;
+	u8 width;
+};
 
 typedef int (*exynos_rate_change_fn_t)(struct clk_notifier_data *ndata,
 				       struct exynos_cpuclk *cpuclk);
@@ -54,6 +65,11 @@ typedef int (*exynos_rate_change_fn_t)(struct clk_notifier_data *ndata,
  * @div_stat_cpu1: offset of CPU DIV1_STAT register (for checking DIV status)
  * @mux: offset of MUX register for choosing CPU clock source
  * @divs: offsets of DIV registers (ACLK, ATCLK, PCLKDBG and PERIPHCLK)
+ * @user_mux_stat: offset of the status register of the MUX that passes the
+ *	alternate parent into the CPU clock block
+ * @cdivs: DIV registers, one per divider, in the order of the nibbles of the
+ *	div0 configuration value (lowest nibble first)
+ * @nr_cdivs: number of elements in @cdivs
  */
 struct exynos_cpuclk_regs {
 	u32 mux_sel;
@@ -65,6 +81,10 @@ struct exynos_cpuclk_regs {
 
 	u32 mux;
 	u32 divs[4];
+
+	u32 user_mux_stat;
+	const struct exynos_cpuclk_div *cdivs;
+	unsigned int nr_cdivs;
 };
 
 /**
@@ -564,6 +584,263 @@ static int exynos850_cpuclk_post_rate_change(struct clk_notifier_data *ndata,
 	return exynos850_alt_parent_set_max_rate(alt_parent, 0);
 }
 
+/* ---- Exynos8890 ---------------------------------------------------------- */
+
+#define E8890_MUX_SEL_SHIFT	12
+#define E8890_MUX_STAT_SHIFT	12
+#define E8890_MUX_STAT_MASK	GENMASK(1, 0)
+#define E8890_MUX_STAT_SRC0	BIT(0)
+#define E8890_MUX_STAT_SRC1	BIT(1)
+#define E8890_DIV_BUSY_MASK	BIT(25)
+#define E8890_CFG_NIBBLE	4
+
+/*
+ * The dividers of each cluster, as the vendor kernel programs them per
+ * operating point. The primary divider of the Cortex-A53 cluster (DIV_APOLLO)
+ * is not one of them and is left alone.
+ */
+static const struct exynos_cpuclk_div e8890_apollo_divs[] = {
+	{ 0x404, 3 },	/* ACLK_APOLLO */
+	{ 0x410, 4 },	/* PCLK_APOLLO */
+	{ 0x408, 4 },	/* ATCLK_APOLLO */
+	{ 0x40c, 4 },	/* PCLK_DBG_APOLLO */
+	{ 0x414, 4 },	/* CNTCLK_APOLLO */
+	{ 0x420, 3 },	/* APOLLO_PLL */
+	{ 0x41c, 3 },	/* SCLK_PROMISE_APOLLO */
+	{ 0x418, 3 },	/* APOLLO_RUN_MONITOR */
+};
+
+static const struct exynos_cpuclk_div e8890_mngs_divs[] = {
+	{ 0x400, 6 },	/* MNGS */
+	{ 0x404, 4 },	/* ACLK_MNGS */
+	{ 0x424, 6 },	/* PCLK_MNGS */
+	{ 0x408, 4 },	/* ATCLK_MNGS_CORE */
+	{ 0x41c, 6 },	/* PCLK_DBG_MNGS */
+	{ 0x428, 4 },	/* CNTCLK_MNGS */
+	{ 0x434, 3 },	/* MNGS_PLL */
+	{ 0x430, 3 },	/* SCLK_PROMISE_MNGS */
+	{ 0x40c, 6 },	/* ATCLK_MNGS_SOC */
+	{ 0x410, 4 },	/* ATCLK_MNGS_CSSYS_TRACECLK */
+	{ 0x414, 4 },	/* ATCLK_MNGS_ASYNCATB_CAM1 */
+	{ 0x418, 4 },	/* ATCLK_MNGS_ASYNCATB_AUD */
+};
+
+static const struct exynos_cpuclk_regs e8890_apollo_cpuclk_regs = {
+	.mux		= 0x208,
+	.mux_stat	= 0x608,
+	.user_mux_stat	= 0x604,
+	.cdivs		= e8890_apollo_divs,
+	.nr_cdivs	= ARRAY_SIZE(e8890_apollo_divs),
+};
+
+static const struct exynos_cpuclk_regs e8890_mngs_cpuclk_regs = {
+	.mux		= 0x208,
+	.mux_stat	= 0x608,
+	.user_mux_stat	= 0x604,
+	.cdivs		= e8890_mngs_divs,
+	.nr_cdivs	= ARRAY_SIZE(e8890_mngs_divs),
+};
+
+/*
+ * The alternate parent is the bus PLL clock of CMU_TOP, which reaches the CPU
+ * clock block through a divider and a gate of CMU_TOP and a user MUX of the
+ * CPU clock block: user MUX -> gate -> divider. The user MUX selects the
+ * oscillator, and the gate is off, while the alternate parent is not in use.
+ */
+static int exynos8890_alt_parent_get(const struct clk_hw *alt_parent,
+				     struct clk_hw **gate, struct clk_hw **div)
+{
+	*gate = clk_hw_get_parent_by_index(alt_parent, 1);
+	if (!*gate)
+		return -ENOENT;
+	*div = clk_hw_get_parent(*gate);
+	if (!*div || !clk_hw_get_parent(*div))
+		return -ENOENT;
+
+	return 0;
+}
+
+/* Set the divider of CMU_TOP for an alternate rate of "rate" or less, 0: max */
+static int exynos8890_alt_parent_set_max_rate(struct clk_hw *div,
+					      unsigned long rate)
+{
+	unsigned long divp_rate, ratio;
+
+	divp_rate = clk_hw_get_rate(clk_hw_get_parent(div));
+	if (!divp_rate)
+		return -EINVAL;
+
+	ratio = rate ? DIV_ROUND_UP(divp_rate, rate) : 1;
+
+	return clk_set_rate(div->clk, DIV_ROUND_UP(divp_rate, ratio));
+}
+
+static int exynos8890_wait_mux(void __iomem *reg, u32 val)
+{
+	u32 stat;
+
+	return readl_poll_timeout_atomic(reg, stat,
+		((stat >> E8890_MUX_STAT_SHIFT) & E8890_MUX_STAT_MASK) == val,
+		1, MAX_STAB_TIME * USEC_PER_MSEC);
+}
+
+static int exynos8890_cpuclk_set_mux(struct exynos_cpuclk *cpuclk, bool alt)
+{
+	const struct exynos_cpuclk_regs * const regs = cpuclk->chip->regs;
+	void __iomem *base = cpuclk->base;
+	u32 val;
+
+	val = readl(base + regs->mux);
+	if (alt)
+		val |= BIT(E8890_MUX_SEL_SHIFT);
+	else
+		val &= ~BIT(E8890_MUX_SEL_SHIFT);
+	writel(val, base + regs->mux);
+
+	return exynos8890_wait_mux(base + regs->mux_stat,
+				   alt ? E8890_MUX_STAT_SRC1 : E8890_MUX_STAT_SRC0);
+}
+
+static int exynos8890_cpuclk_set_divs(struct exynos_cpuclk *cpuclk,
+				      unsigned long cfg)
+{
+	const struct exynos_cpuclk_regs * const regs = cpuclk->chip->regs;
+	void __iomem *base = cpuclk->base;
+	unsigned int i;
+	u32 val, mask;
+	int ret;
+
+	for (i = 0; i < regs->nr_cdivs; i++) {
+		const struct exynos_cpuclk_div *d = &regs->cdivs[i];
+		u32 ratio = (cfg >> (i * E8890_CFG_NIBBLE)) & 0xf;
+
+		mask = GENMASK(d->width - 1, 0);
+		if (WARN_ON(ratio & ~mask))
+			return -EINVAL;
+
+		val = readl(base + d->offset);
+		if ((val & mask) == ratio)
+			continue;
+
+		writel((val & ~mask) | ratio, base + d->offset);
+		ret = readl_poll_timeout_atomic(base + d->offset, val,
+						!(val & E8890_DIV_BUSY_MASK), 1,
+						MAX_STAB_TIME * USEC_PER_MSEC);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+
+/* Handler for pre-rate change notification from parent clock */
+static int exynos8890_cpuclk_pre_rate_change(struct clk_notifier_data *ndata,
+					     struct exynos_cpuclk *cpuclk)
+{
+	const struct exynos_cpuclk_regs * const regs = cpuclk->chip->regs;
+	const struct exynos_cpuclk_cfg_data *cfg_data = cpuclk->cfg;
+	const struct clk_hw *alt_parent = cpuclk->alt_parent;
+	struct clk_hw *gate, *div, *osc;
+	unsigned long flags;
+	int ret;
+
+	/* Find out the divider values to use for clock data */
+	while ((cfg_data->prate * 1000) != ndata->new_rate) {
+		if (cfg_data->prate == 0)
+			return -EINVAL;
+		cfg_data++;
+	}
+
+	ret = exynos8890_alt_parent_get(alt_parent, &gate, &div);
+	if (ret)
+		return ret;
+	osc = clk_hw_get_parent_by_index(alt_parent, 0);
+	if (!osc)
+		return -ENOENT;
+
+	ret = clk_prepare_enable(gate->clk);
+	if (ret)
+		return ret;
+
+	/*
+	 * Keep the CPU clock at or below both the old and the new rate while it
+	 * runs from the alternate parent, so that neither the old nor the new
+	 * voltage is exceeded and the dividers can be set right away.
+	 */
+	ret = exynos8890_alt_parent_set_max_rate(div, min(ndata->old_rate,
+							  ndata->new_rate));
+	if (ret)
+		goto err_gate;
+
+	ret = clk_set_parent(alt_parent->clk, gate->clk);
+	if (!ret)
+		ret = exynos8890_wait_mux(cpuclk->base + regs->user_mux_stat,
+					  E8890_MUX_STAT_SRC1);
+	if (ret)
+		goto err_div;
+
+	spin_lock_irqsave(cpuclk->lock, flags);
+	ret = exynos8890_cpuclk_set_mux(cpuclk, true);
+	if (!ret)
+		ret = exynos8890_cpuclk_set_divs(cpuclk, cfg_data->div0);
+	if (ret)
+		exynos8890_cpuclk_set_mux(cpuclk, false);
+	spin_unlock_irqrestore(cpuclk->lock, flags);
+	if (ret)
+		goto err_user_mux;
+
+	return 0;
+
+err_user_mux:
+	clk_set_parent(alt_parent->clk, osc->clk);
+err_div:
+	exynos8890_alt_parent_set_max_rate(div, 0);
+err_gate:
+	clk_disable_unprepare(gate->clk);
+	pr_err("%s: failed to switch %s to %lu Hz: %d\n", __func__,
+	       clk_hw_get_name(&cpuclk->hw), ndata->new_rate, ret);
+	return ret;
+}
+
+/* Handler for post-rate change notification from parent clock */
+static int exynos8890_cpuclk_post_rate_change(struct clk_notifier_data *ndata,
+					      struct exynos_cpuclk *cpuclk)
+{
+	const struct exynos_cpuclk_regs * const regs = cpuclk->chip->regs;
+	const struct clk_hw *alt_parent = cpuclk->alt_parent;
+	struct clk_hw *gate, *div, *osc;
+	unsigned long flags;
+	int ret;
+
+	ret = exynos8890_alt_parent_get(alt_parent, &gate, &div);
+	if (ret)
+		return ret;
+	osc = clk_hw_get_parent_by_index(alt_parent, 0);
+	if (!osc)
+		return -ENOENT;
+
+	/* Select the main parent (PLL) */
+	spin_lock_irqsave(cpuclk->lock, flags);
+	ret = exynos8890_cpuclk_set_mux(cpuclk, false);
+	spin_unlock_irqrestore(cpuclk->lock, flags);
+	if (ret) {
+		pr_err("%s: %s did not return to the PLL: %d\n", __func__,
+		       clk_hw_get_name(&cpuclk->hw), ret);
+		return ret;
+	}
+
+	/* Put the alternate parent back as the vendor kernel leaves it */
+	ret = clk_set_parent(alt_parent->clk, osc->clk);
+	if (!ret)
+		ret = exynos8890_wait_mux(cpuclk->base + regs->user_mux_stat,
+					  E8890_MUX_STAT_SRC0);
+	if (!ret)
+		ret = exynos8890_alt_parent_set_max_rate(div, 0);
+	clk_disable_unprepare(gate->clk);
+
+	return ret;
+}
+
 /* -------------------------------------------------------------------------- */
 
 /* Common round rate callback usable for all types of CPU clocks */
@@ -637,6 +914,16 @@ static const struct exynos_cpuclk_chip exynos_clkcpu_chips[] = {
 		.regs		= &e850cl1_cpuclk_regs,
 		.pre_rate_cb	= exynos850_cpuclk_pre_rate_change,
 		.post_rate_cb	= exynos850_cpuclk_post_rate_change,
+	},
+	[CPUCLK_LAYOUT_E8890_APOLLO] = {
+		.regs		= &e8890_apollo_cpuclk_regs,
+		.pre_rate_cb	= exynos8890_cpuclk_pre_rate_change,
+		.post_rate_cb	= exynos8890_cpuclk_post_rate_change,
+	},
+	[CPUCLK_LAYOUT_E8890_MNGS] = {
+		.regs		= &e8890_mngs_cpuclk_regs,
+		.pre_rate_cb	= exynos8890_cpuclk_pre_rate_change,
+		.post_rate_cb	= exynos8890_cpuclk_post_rate_change,
 	},
 };
 
