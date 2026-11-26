@@ -157,6 +157,19 @@ config ARM_QCOM_CPUFREQ_NVMEM
 
 	  If in doubt, say N.
 
+config ARM_EXYNOS8890_CPUFREQ
+	bool "Samsung Exynos 8890 CPUFreq driver"
+	depends on (ARCH_EXYNOS && ARM64) || COMPILE_TEST
+	depends on HAVE_ARM_SMCCC && OF && THERMAL
+	depends on COMMON_CLK_SAMSUNG && EXYNOS8890_MNGS_SYSREG
+	select PM_OPP
+	help
+	  Frequency and voltage scaling of the two CPU clusters of the Samsung
+	  Exynos 8890, with the voltages the vendor tables give for the fused
+	  voltage group of the chip, and the cold offset of the vendor kernel.
+
+	  If in doubt, say N.
+
 config ARM_QCOM_CPUFREQ_HW
 	tristate "QCOM CPUFreq HW driver"
 	depends on ARCH_QCOM || COMPILE_TEST
