@@ -12,6 +12,14 @@
  * Supported so far: one window on IDMA channel G1, without blending, to a
  * MIPI DSI command mode panel which triggers every frame with its tearing
  * effect signal, uncompressed or with both DSC encoders.
+ *
+ * The controller keeps sending a frame on every pulse of that signal, also
+ * when nothing has changed: a console draws straight into the buffer on
+ * screen, and the frames keep the vblank count going. An update is written
+ * to double-buffered registers while such a frame may be on its way, and
+ * the hardware takes it over at the start of the next frame. Its event is
+ * sent once the hardware reports it taken over, which is when nothing reads
+ * the buffer of the previous update any more.
  */
 
 #include <linux/clk.h>
@@ -23,6 +31,7 @@
 #include <linux/mod_devicetable.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/spinlock.h>
 #include <linux/units.h>
 
 #include <drm/display/drm_dsc.h>
@@ -73,6 +82,16 @@ static const struct decon8890_vclk_rate decon8890_vclk_rates[] = {
 	{ 1440, 2560, true, 42 * HZ_PER_MHZ },
 };
 
+/* The settings of an IDMA channel besides the address of the buffer */
+struct decon8890_idma_cfg {
+	u32 in_con;
+	u32 src_offset;
+	u32 src_size;
+	u32 img_size;
+	u32 scaled_size;
+	u32 pixel_num;
+};
+
 struct decon8890 {
 	struct device *dev;
 	struct drm_device *drm_dev;
@@ -87,10 +106,19 @@ struct decon8890 {
 	struct clk *pll;
 	struct clk *pll_mux;
 	int irq_frame_done;
+	int irq_vstatus;
 	int irq_fifo;
 	bool idma_ready;
+	/* IDMA_IN_CON after the reset, without the fields set per update */
+	u32 idma_in_con;
+	/* what the IDMA channel has last been set up with */
+	struct decon8890_idma_cfg idma_cfg;
 	/* A frame has been requested since the last reset. */
 	bool started;
+	/* Orders the request of an update and its event with the interrupt. */
+	spinlock_t lock;
+	/* The frame which has started last has been counted as a vblank. */
+	bool frame_counted;
 };
 
 /*
@@ -305,6 +333,12 @@ static void decon8890_idma_init(struct decon8890 *ctx)
 	writel(IDMA_RATIO_1_1, ctx->idma + IDMA_H_RATIO);
 	writel(IDMA_RATIO_1_1, ctx->idma + IDMA_V_RATIO);
 
+	ctx->idma_in_con = readl(ctx->idma + IDMA_IN_CON) &
+			   ~(IDMA_IN_CON_IMG_FORMAT_MASK |
+			     IDMA_IN_CON_ROTATION_MASK |
+			     IDMA_IN_CON_IN_IC_MAX_MASK | IDMA_IN_CON_AFBC_EN |
+			     IDMA_IN_CON_CHROMINANCE_STRIDE_EN |
+			     IDMA_IN_CON_BLOCKING_FEATURE_EN);
 	ctx->idma_ready = true;
 }
 
@@ -327,23 +361,52 @@ static void decon8890_idma_stop(struct decon8890 *ctx)
 	ctx->idma_ready = false;
 }
 
-/* Take over the pending update and let the next TE pulse start a frame. */
-static void decon8890_start(struct decon8890 *ctx)
+/* The update written so far is taken over at the start of the next frame. */
+static void decon8890_request_update(struct decon8890 *ctx)
 {
-	u32 val;
-
 	decon8890_rmw(ctx->regs + DECON_SHADOW_REG_UPDATE_REQ,
 		      SHADOW_REG_UPDATE_REQ_WIN(DECON8890_WIN), ~0);
 	decon8890_rmw(ctx->regs + DECON_GLOBAL_CONTROL,
 		      GLOBAL_CONTROL_DECON_EN | GLOBAL_CONTROL_DECON_EN_F, ~0);
 	decon8890_rmw(ctx->regs + DECON_SHADOW_REG_UPDATE_REQ,
 		      SHADOW_REG_UPDATE_REQ_GLOBAL, ~0);
+}
+
+/* Let the next TE pulse start a frame. */
+static void decon8890_run(struct decon8890 *ctx)
+{
+	u32 val;
+
 	if (readl_poll_timeout(ctx->regs + DECON_GLOBAL_CONTROL, val,
 			       val & GLOBAL_CONTROL_RUN_STATUS, 10, 20000))
 		dev_warn(ctx->dev, "did not start\n");
 
 	ctx->started = true;
 	decon8890_mask_trigger(ctx, false);
+}
+
+/* Take over the pending update and let the next TE pulse start a frame. */
+static void decon8890_start(struct decon8890 *ctx)
+{
+	decon8890_request_update(ctx);
+	decon8890_run(ctx);
+}
+
+/*
+ * Whether the hardware has taken over the last update: the controller has
+ * latched its registers, and the IDMA channel the address of the buffer.
+ * Both happen at the start of a frame, and a frame only starts once the one
+ * before it has been sent, so from then on nothing reads the buffer of the
+ * update before.
+ */
+static bool decon8890_update_taken(struct decon8890 *ctx)
+{
+	if (readl(ctx->regs + DECON_SHADOW_REG_UPDATE_REQ))
+		return false;
+
+	return !ctx->idma_ready ||
+	       !(readl(ctx->idma + IDMA_PINGPONG_UPDATE) &
+		 IDMA_PINGPONG_UPDATE_ADDR);
 }
 
 /*
@@ -450,6 +513,7 @@ static void decon8890_atomic_enable(struct exynos_drm_crtc *crtc)
 {
 	struct decon8890 *ctx = crtc->ctx;
 	bool taken_over = false;
+	u32 irqs;
 	int ret;
 
 	ret = pm_runtime_resume_and_get(ctx->dev);
@@ -490,10 +554,16 @@ static void decon8890_atomic_enable(struct exynos_drm_crtc *crtc)
 	if (!taken_over)
 		decon8890_start_black(ctx);
 
+	irqs = INTERRUPT_INT_EN | INTERRUPT_FIFO_LEVEL | INTERRUPT_FRAME_DONE;
+	/* the start of a frame, as in the vendor driver */
+	if (ctx->irq_vstatus)
+		irqs |= INTERRUPT_DISPIF_VSTATUS | INTERRUPT_DISPIF_VSTATUS_VSA;
+	ctx->frame_counted = false;
 	writel(~0, ctx->regs + DECON_INTERRUPT_PENDING);
-	writel(INTERRUPT_INT_EN | INTERRUPT_FIFO_LEVEL | INTERRUPT_FRAME_DONE,
-	       ctx->regs + DECON_INTERRUPT_ENABLE);
+	writel(irqs, ctx->regs + DECON_INTERRUPT_ENABLE);
 	enable_irq(ctx->irq_frame_done);
+	if (ctx->irq_vstatus)
+		enable_irq(ctx->irq_vstatus);
 	if (ctx->irq_fifo)
 		enable_irq(ctx->irq_fifo);
 }
@@ -503,6 +573,8 @@ static void decon8890_atomic_disable(struct exynos_drm_crtc *crtc)
 	struct decon8890 *ctx = crtc->ctx;
 
 	disable_irq(ctx->irq_frame_done);
+	if (ctx->irq_vstatus)
+		disable_irq(ctx->irq_vstatus);
 	if (ctx->irq_fifo)
 		disable_irq(ctx->irq_fifo);
 	decon8890_rmw(ctx->regs + DECON_INTERRUPT_ENABLE, INTERRUPT_INT_EN, 0);
@@ -525,13 +597,12 @@ static void decon8890_atomic_begin(struct exynos_drm_crtc *crtc)
 			 val);
 
 	/*
-	 * No frame may start between the writes of this update, and none is
-	 * read from the IDMA channel while that is set up for the next one.
-	 * The update could not take effect before the end of a frame anyway.
+	 * No frame may start between the writes of this update. A frame which
+	 * is on its way goes on with the registers it has started with, like
+	 * in the vendor driver, which writes an update while the frame before
+	 * is still being sent.
 	 */
 	decon8890_mask_trigger(ctx, true);
-	if (ctx->started)
-		decon8890_wait_frame_end(ctx);
 }
 
 static void decon8890_update_plane(struct exynos_drm_crtc *crtc,
@@ -543,43 +614,57 @@ static void decon8890_update_plane(struct exynos_drm_crtc *crtc,
 	struct drm_framebuffer *fb = state->base.fb;
 	u32 img_format = decon8890_img_format(fb->format->format);
 	unsigned int win = plane->index;
+	struct decon8890_idma_cfg cfg;
+	bool init = !ctx->idma_ready;
 	u32 val;
 
-	if (!ctx->idma_ready)
+	/*
+	 * The address of the buffer is double-buffered: the channel takes a
+	 * new one at the start of a frame and reads the old one until then.
+	 * Whether its other settings are is not known. They are written only
+	 * between frames, and only when they change, which they do not from
+	 * one buffer of the same size and format to the next.
+	 */
+	if (init) {
+		if (ctx->started)
+			decon8890_wait_frame_end(ctx);
 		decon8890_idma_init(ctx);
+	}
 
 	if (readl_poll_timeout(ctx->idma + IDMA_PINGPONG_UPDATE, val,
 			       !(val & IDMA_PINGPONG_UPDATE_ADDR), 10, 17000))
 		dev_warn(ctx->dev, "IDMA did not take the previous address\n");
 
-	val = readl(ctx->idma + IDMA_IN_CON);
-	val &= ~(IDMA_IN_CON_IMG_FORMAT_MASK | IDMA_IN_CON_ROTATION_MASK |
-		 IDMA_IN_CON_IN_IC_MAX_MASK | IDMA_IN_CON_AFBC_EN |
-		 IDMA_IN_CON_CHROMINANCE_STRIDE_EN |
-		 IDMA_IN_CON_BLOCKING_FEATURE_EN);
-	val |= IDMA_IN_CON_IMG_FORMAT(img_format) |
-	       IDMA_IN_CON_IN_IC_MAX_DEFAULT;
-	writel(val, ctx->idma + IDMA_IN_CON);
+	cfg.in_con = ctx->idma_in_con | IDMA_IN_CON_IMG_FORMAT(img_format) |
+		     IDMA_IN_CON_IN_IC_MAX_DEFAULT;
+	cfg.src_offset = DECON_POSITION(state->src.x, state->src.y);
+	cfg.src_size = DECON_SIZE(fb->pitches[0] / fb->format->cpp[0],
+				  fb->height);
+	cfg.img_size = DECON_SIZE(state->src.w, state->src.h);
+	cfg.scaled_size = DECON_SIZE(state->crtc.w, state->crtc.h);
+	cfg.pixel_num = state->crtc.w * state->crtc.h;
 
-	writel(DECON_POSITION(state->src.x, state->src.y),
-	       ctx->idma + IDMA_SRC_OFFSET);
-	writel(DECON_SIZE(fb->pitches[0] / fb->format->cpp[0], fb->height),
-	       ctx->idma + IDMA_SRC_SIZE);
-	writel(DECON_SIZE(state->src.w, state->src.h),
-	       ctx->idma + IDMA_IMG_SIZE);
-	writel(0, ctx->idma + IDMA_YHPOSITION0);
-	writel(0, ctx->idma + IDMA_YVPOSITION0);
-	writel(0, ctx->idma + IDMA_CHPOSITION0);
-	writel(0, ctx->idma + IDMA_CVPOSITION0);
-	writel(DECON_SIZE(state->crtc.w, state->crtc.h),
-	       ctx->idma + IDMA_SCALED_SIZE);
+	if (init || memcmp(&cfg, &ctx->idma_cfg, sizeof(cfg))) {
+		if (ctx->started && !init)
+			decon8890_wait_frame_end(ctx);
+
+		writel(cfg.in_con, ctx->idma + IDMA_IN_CON);
+		writel(cfg.src_offset, ctx->idma + IDMA_SRC_OFFSET);
+		writel(cfg.src_size, ctx->idma + IDMA_SRC_SIZE);
+		writel(cfg.img_size, ctx->idma + IDMA_IMG_SIZE);
+		writel(0, ctx->idma + IDMA_YHPOSITION0);
+		writel(0, ctx->idma + IDMA_YVPOSITION0);
+		writel(0, ctx->idma + IDMA_CHPOSITION0);
+		writel(0, ctx->idma + IDMA_CVPOSITION0);
+		writel(cfg.scaled_size, ctx->idma + IDMA_SCALED_SIZE);
+		writel(0, ctx->idma + IDMA_BASE_ADDR_CB);
+		writel(cfg.pixel_num, ctx->idma + IDMA_SMART_IF_PIXEL_NUM);
+		ctx->idma_cfg = cfg;
+	}
 
 	writel(lower_32_bits(exynos_drm_fb_dma_addr(fb, 0)),
 	       ctx->idma + IDMA_BASE_ADDR_Y);
-	writel(0, ctx->idma + IDMA_BASE_ADDR_CB);
 	writel(IDMA_PINGPONG_UPDATE_ADDR, ctx->idma + IDMA_PINGPONG_UPDATE);
-	writel(state->crtc.w * state->crtc.h,
-	       ctx->idma + IDMA_SMART_IF_PIXEL_NUM);
 
 	val = WIN_CONTROL_ALPHA1(0xff) | WIN_CONTROL_ALPHA0(0xff) |
 	      WIN_CONTROL_CHMAP(DECON_CHMAP_IDMA_G1) | WIN_CONTROL_FUNC_COPY |
@@ -607,10 +692,18 @@ static void decon8890_disable_plane(struct exynos_drm_crtc *crtc,
 static void decon8890_atomic_flush(struct exynos_drm_crtc *crtc)
 {
 	struct decon8890 *ctx = crtc->ctx;
+	unsigned long flags;
 
-	decon8890_start(ctx);
-
+	/*
+	 * The interrupt must not see the update as taken over before it has
+	 * been requested and then send its event early.
+	 */
+	spin_lock_irqsave(&ctx->lock, flags);
+	decon8890_request_update(ctx);
 	exynos_crtc_handle_event(crtc);
+	spin_unlock_irqrestore(&ctx->lock, flags);
+
+	decon8890_run(ctx);
 }
 
 static int decon8890_atomic_check(struct exynos_drm_crtc *crtc,
@@ -657,20 +750,41 @@ static const struct exynos_drm_crtc_ops decon8890_crtc_ops = {
 static irqreturn_t decon8890_irq_handler(int irq, void *data)
 {
 	struct decon8890 *ctx = data;
-	u32 pending = readl(ctx->regs + DECON_INTERRUPT_PENDING);
+	u32 pending;
 
+	spin_lock(&ctx->lock);
+
+	pending = readl(ctx->regs + DECON_INTERRUPT_PENDING);
 	writel(pending, ctx->regs + DECON_INTERRUPT_PENDING);
 
 	if (pending & INTERRUPT_FIFO_LEVEL)
 		dev_warn_ratelimited(ctx->dev, "FIFO underrun\n");
 
 	/*
-	 * A frame which was sent while an update was still waiting for its
-	 * start does not show that update.
+	 * A frame counts as a vblank once it shows the last update, which is
+	 * when the update has been taken over. That is checked at the start
+	 * of the frame, like the vendor driver releases the buffers of the
+	 * update before, and at its end in case the registers were latched
+	 * only after the interrupt of the start. Without the interrupt of the
+	 * start only the end of a frame is there.
 	 */
-	if ((pending & INTERRUPT_FRAME_DONE) &&
-	    !readl(ctx->regs + DECON_SHADOW_REG_UPDATE_REQ))
+	if (ctx->irq_vstatus) {
+		if ((pending & INTERRUPT_FRAME_DONE) && !ctx->frame_counted &&
+		    decon8890_update_taken(ctx)) {
+			drm_crtc_handle_vblank(&ctx->crtc->base);
+			ctx->frame_counted = true;
+		}
+		if (pending & INTERRUPT_DISPIF_VSTATUS) {
+			ctx->frame_counted = decon8890_update_taken(ctx);
+			if (ctx->frame_counted)
+				drm_crtc_handle_vblank(&ctx->crtc->base);
+		}
+	} else if ((pending & INTERRUPT_FRAME_DONE) &&
+		   decon8890_update_taken(ctx)) {
 		drm_crtc_handle_vblank(&ctx->crtc->base);
+	}
+
+	spin_unlock(&ctx->lock);
 
 	return IRQ_HANDLED;
 }
@@ -743,6 +857,7 @@ static int decon8890_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	ctx->dev = dev;
+	spin_lock_init(&ctx->lock);
 	platform_set_drvdata(pdev, ctx);
 
 	ctx->regs = devm_platform_ioremap_resource_byname(pdev, "decon");
@@ -780,6 +895,18 @@ static int decon8890_probe(struct platform_device *pdev)
 			       IRQF_NO_AUTOEN, dev_name(dev), ctx);
 	if (ret)
 		return ret;
+
+	ret = platform_get_irq_byname_optional(pdev, "vstatus");
+	if (ret > 0) {
+		ctx->irq_vstatus = ret;
+		ret = devm_request_irq(dev, ctx->irq_vstatus,
+				       decon8890_irq_handler, IRQF_NO_AUTOEN,
+				       dev_name(dev), ctx);
+		if (ret)
+			return ret;
+	} else if (ret != -ENXIO) {
+		return ret;
+	}
 
 	ret = platform_get_irq_byname_optional(pdev, "fifo");
 	if (ret > 0) {
