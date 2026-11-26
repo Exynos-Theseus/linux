@@ -4,29 +4,39 @@
 $id: http://devicetree.org/schemas/soc/samsung/samsung,exynos8890-mngs-sysreg.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Samsung Exynos 8890 MNGS cluster system registers
+title: Samsung Exynos 8890 CPU cluster system registers
 
 maintainers:
   - Wilson Ying <wilson@exynos-theseus.org>
 
 description: |
-  The system register block (SYSREG_MNGS) of the cluster of the four Samsung
-  Mongoose M1 cores of the Exynos 8890. Two of its registers set up the
-  SRAMs of the cluster: MNGS_EMA_CON (offset 0x314), the extra margin
-  adjustment (EMA) of the SRAM timing, and MNGS_ASSIST_CON (offset 0x1040),
-  the SRAM assist control. The values they need depend on the voltage the
-  board runs the cluster at. The block is clocked by CMU_MNGS; whether it
+  The system register blocks of the two CPU clusters of the Exynos 8890.
+
+  In SYSREG_MNGS, the block of the cluster of the four Samsung Mongoose M1
+  cores, two registers set up the SRAMs of the cluster: MNGS_EMA_CON
+  (offset 0x314), the extra margin adjustment (EMA) of the SRAM timing, and
+  MNGS_ASSIST_CON (offset 0x1040), the SRAM assist control. The values they
+  need depend on the voltage the cluster runs at. In SYSREG_APOLLO, the block
+  of the Cortex-A53 cluster, APOLLO_EMA_CON (offset 0x320) takes one value at
+  every voltage. Each block is clocked by the CMU of its cluster; whether it
   can be accessed while the cluster is powered down is not documented.
 
-  When samsung,ema-con and samsung,assist-con are present, the operating
-  system writes them, in that order, when the first core of the cluster
-  comes online, and again whenever a core comes online and the registers
-  no longer hold them.
+  With a fixed setting (samsung,ema-con, and samsung,assist-con for the
+  Mongoose cluster), the operating system writes the values when the first
+  core of the cluster comes online, and again whenever a core comes online
+  and the registers no longer hold them.
+
+  With a supply and samsung,sram-settings, the operating system follows the
+  voltage of the supply: it writes the setting for a higher voltage after the
+  supply has reached it, and the setting for a lower voltage before the
+  supply is lowered.
 
 properties:
   compatible:
     items:
-      - const: samsung,exynos8890-mngs-sysreg
+      - enum:
+          - samsung,exynos8890-apollo-sysreg
+          - samsung,exynos8890-mngs-sysreg
       - const: syscon
 
   reg:
@@ -34,17 +44,33 @@ properties:
 
   clocks:
     items:
-      - description: Bus clock of the block (PCLK_SYSREG_MNGS of CMU_MNGS)
+      - description: Bus clock of the block (PCLK_SYSREG_* of the cluster CMU)
+
+  vdd-supply:
+    description: Supply of the cores of the cluster.
 
   samsung,ema-con:
     $ref: /schemas/types.yaml#/definitions/uint32
     description:
-      Value of MNGS_EMA_CON for the voltage the board runs the cluster at.
+      Value of the EMA register for the voltage the board runs the cluster at.
 
   samsung,assist-con:
     $ref: /schemas/types.yaml#/definitions/uint32
     description:
       Value of MNGS_ASSIST_CON for the voltage the board runs the cluster at.
+
+  samsung,sram-settings:
+    $ref: /schemas/types.yaml#/definitions/uint32-matrix
+    description:
+      SRAM settings per supply voltage, sorted by falling voltage. A setting
+      applies from its voltage up to the voltage of the previous one; the
+      last one applies from 0 V.
+    minItems: 1
+    items:
+      items:
+        - description: Lowest supply voltage of the setting, in microvolts
+        - description: Value of MNGS_EMA_CON
+        - description: Value of MNGS_ASSIST_CON
 
 required:
   - compatible
@@ -52,10 +78,30 @@ required:
   - clocks
 
 dependentRequired:
-  samsung,ema-con:
-    - samsung,assist-con
-  samsung,assist-con:
-    - samsung,ema-con
+  samsung,sram-settings:
+    - vdd-supply
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: samsung,exynos8890-apollo-sysreg
+    then:
+      properties:
+        vdd-supply: false
+        samsung,assist-con: false
+        samsung,sram-settings: false
+    else:
+      dependentRequired:
+        samsung,ema-con:
+          - samsung,assist-con
+        samsung,assist-con:
+          - samsung,ema-con
+  - not:
+      required:
+        - samsung,ema-con
+        - samsung,sram-settings
 
 additionalProperties: false
 
@@ -67,6 +113,18 @@ examples:
         compatible = "samsung,exynos8890-mngs-sysreg", "syscon";
         reg = <0x11850000 0x1044>;
         clocks = <&cmu_mngs CLK_GOUT_MNGS_PCLK_SYSREG_MNGS>;
-        samsung,ema-con = <0x001095b9>;
-        samsung,assist-con = <0x0>;
+        vdd-supply = <&vdd_mngs>;
+        samsung,sram-settings = <1106000 0x000e91b9 0x0>,
+                                <900000 0x001091b9 0x0>,
+                                <0 0x001095b9 0x0>;
+    };
+
+  - |
+    #include <dt-bindings/clock/samsung,exynos8890-cmu.h>
+
+    syscon@11940000 {
+        compatible = "samsung,exynos8890-apollo-sysreg", "syscon";
+        reg = <0x11940000 0x324>;
+        clocks = <&cmu_apollo CLK_GOUT_APOLLO_PCLK_SYSREG_APOLLO>;
+        samsung,ema-con = <0x492>;
     };
