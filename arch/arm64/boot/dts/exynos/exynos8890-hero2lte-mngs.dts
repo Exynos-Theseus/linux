@@ -11,9 +11,8 @@
 /*
  * The Mongoose M1 cores need CONFIG_SAMSUNG_MONGOOSE_M1_ERRATUM. They are
  * started with PSCI CPU_ON like the Cortex-A53 cores; the secure firmware
- * powers the cluster up. There are no operating points, clocks, supplies or
- * idle states: the cores run at the clock rate and the vdd_mngs voltage the
- * boot loader left, and only stop in WFI or through PSCI CPU_OFF.
+ * powers the cluster up. There are no idle states: the cores only stop in WFI
+ * or through PSCI CPU_OFF.
  */
 &{/cpus} {
 	cpu4: cpu@0 {
@@ -21,6 +20,10 @@
 		compatible = "samsung,mongoose-m1";
 		reg = <0x0>;
 		enable-method = "psci";
+		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
+		cpu-supply = <&s2mps16_buck2>;
+		operating-points-v2 = <&mngs_opp_table>;
+		#cooling-cells = <2>;
 	};
 
 	cpu5: cpu@1 {
@@ -28,6 +31,10 @@
 		compatible = "samsung,mongoose-m1";
 		reg = <0x1>;
 		enable-method = "psci";
+		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
+		cpu-supply = <&s2mps16_buck2>;
+		operating-points-v2 = <&mngs_opp_table>;
+		#cooling-cells = <2>;
 	};
 
 	cpu6: cpu@2 {
@@ -35,6 +42,10 @@
 		compatible = "samsung,mongoose-m1";
 		reg = <0x2>;
 		enable-method = "psci";
+		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
+		cpu-supply = <&s2mps16_buck2>;
+		operating-points-v2 = <&mngs_opp_table>;
+		#cooling-cells = <2>;
 	};
 
 	cpu7: cpu@3 {
@@ -42,6 +53,10 @@
 		compatible = "samsung,mongoose-m1";
 		reg = <0x3>;
 		enable-method = "psci";
+		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
+		cpu-supply = <&s2mps16_buck2>;
+		operating-points-v2 = <&mngs_opp_table>;
+		#cooling-cells = <2>;
 	};
 };
 
@@ -63,16 +78,443 @@
 };
 
 /*
- * The SRAM setup of the cluster: the boot loader leaves vdd_mngs at 712.5 mV,
- * and for any voltage below 900 mV the vendor kernel writes these two values.
- * They are written while a core of the cluster is online.
+ * Frequency scaling of both clusters (CONFIG_ARM_EXYNOS8890_CPUFREQ): the
+ * rates of the vendor kernel, from its lowest rate up to 1872 MHz for the
+ * Mongoose cluster and up to 1482 MHz for the Cortex-A53 cluster. The
+ * voltages below are placeholders, the lowest of the vendor tables at each
+ * rate: the driver replaces them with the ones of the fused voltage group of
+ * the chip before cpufreq starts.
+ */
+&cpu0 {
+	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
+	cpu-supply = <&s2mps16_buck3>;
+	operating-points-v2 = <&apollo_opp_table>;
+	#cooling-cells = <2>;
+};
+
+&cpu1 {
+	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
+	cpu-supply = <&s2mps16_buck3>;
+	operating-points-v2 = <&apollo_opp_table>;
+	#cooling-cells = <2>;
+};
+
+&cpu2 {
+	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
+	cpu-supply = <&s2mps16_buck3>;
+	operating-points-v2 = <&apollo_opp_table>;
+	#cooling-cells = <2>;
+};
+
+&cpu3 {
+	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
+	cpu-supply = <&s2mps16_buck3>;
+	operating-points-v2 = <&apollo_opp_table>;
+	#cooling-cells = <2>;
+};
+
+/ {
+	apollo_opp_table: opp-table-0 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-1482000000 {
+			opp-hz = /bits/ 64 <1482000000>;
+			opp-microvolt = <831250>;
+		};
+
+		opp-1378000000 {
+			opp-hz = /bits/ 64 <1378000000>;
+			opp-microvolt = <793750>;
+		};
+
+		opp-1274000000 {
+			opp-hz = /bits/ 64 <1274000000>;
+			opp-microvolt = <762500>;
+		};
+
+		opp-1170000000 {
+			opp-hz = /bits/ 64 <1170000000>;
+			opp-microvolt = <712500>;
+		};
+
+		opp-1066000000 {
+			opp-hz = /bits/ 64 <1066000000>;
+			opp-microvolt = <681250>;
+		};
+
+		opp-962000000 {
+			opp-hz = /bits/ 64 <962000000>;
+			opp-microvolt = <656250>;
+		};
+
+		opp-858000000 {
+			opp-hz = /bits/ 64 <858000000>;
+			opp-microvolt = <625000>;
+		};
+
+		opp-754000000 {
+			opp-hz = /bits/ 64 <754000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-650000000 {
+			opp-hz = /bits/ 64 <650000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-546000000 {
+			opp-hz = /bits/ 64 <546000000>;
+			opp-microvolt = <600000>;
+		};
+
+		opp-442000000 {
+			opp-hz = /bits/ 64 <442000000>;
+			opp-microvolt = <600000>;
+		};
+	};
+
+	mngs_opp_table: opp-table-1 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-1872000000 {
+			opp-hz = /bits/ 64 <1872000000>;
+			opp-microvolt = <775000>;
+		};
+
+		opp-1768000000 {
+			opp-hz = /bits/ 64 <1768000000>;
+			opp-microvolt = <743750>;
+		};
+
+		opp-1664000000 {
+			opp-hz = /bits/ 64 <1664000000>;
+			opp-microvolt = <718750>;
+		};
+
+		opp-1560000000 {
+			opp-hz = /bits/ 64 <1560000000>;
+			opp-microvolt = <693750>;
+		};
+
+		opp-1456000000 {
+			opp-hz = /bits/ 64 <1456000000>;
+			opp-microvolt = <675000>;
+		};
+
+		opp-1352000000 {
+			opp-hz = /bits/ 64 <1352000000>;
+			opp-microvolt = <656250>;
+		};
+
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+			opp-microvolt = <650000>;
+		};
+
+		opp-1144000000 {
+			opp-hz = /bits/ 64 <1144000000>;
+			opp-microvolt = <650000>;
+		};
+
+		opp-1040000000 {
+			opp-hz = /bits/ 64 <1040000000>;
+			opp-microvolt = <650000>;
+		};
+
+		opp-936000000 {
+			opp-hz = /bits/ 64 <936000000>;
+			opp-microvolt = <650000>;
+		};
+
+		opp-832000000 {
+			opp-hz = /bits/ 64 <832000000>;
+			opp-microvolt = <650000>;
+		};
+
+		opp-728000000 {
+			opp-hz = /bits/ 64 <728000000>;
+			opp-microvolt = <650000>;
+		};
+	};
+
+	thermal-zones {
+		/*
+		 * The trip points and limits of the vendor kernel (ECT of the
+		 * boot loader), with its 5 C hysteresis; at 115 C the TMU also
+		 * trips the hardware. The cooling states count down from the
+		 * highest rate of the cluster.
+		 */
+		mngs-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu_mngs>;
+
+			trips {
+				mngs_trip0: trip-76 {
+					temperature = <76000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				mngs_trip1: trip-81 {
+					temperature = <81000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				mngs_trip2: trip-86 {
+					temperature = <86000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				mngs_trip3: trip-91 {
+					temperature = <91000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				mngs_trip4: trip-96 {
+					temperature = <96000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				mngs_trip5: trip-101 {
+					temperature = <101000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				trip-115 {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				/* 1872 MHz */
+				map0 {
+					trip = <&mngs_trip0>;
+					cooling-device = <&cpu4 0 0>, <&cpu5 0 0>,
+							 <&cpu6 0 0>, <&cpu7 0 0>;
+				};
+
+				/* 1352 MHz */
+				map1 {
+					trip = <&mngs_trip1>;
+					cooling-device = <&cpu4 5 5>, <&cpu5 5 5>,
+							 <&cpu6 5 5>, <&cpu7 5 5>;
+				};
+
+				/* 728 MHz */
+				map2 {
+					trip = <&mngs_trip2>;
+					cooling-device = <&cpu4 11 11>, <&cpu5 11 11>,
+							 <&cpu6 11 11>, <&cpu7 11 11>;
+				};
+
+				map3 {
+					trip = <&mngs_trip3>;
+					cooling-device = <&cpu4 11 11>, <&cpu5 11 11>,
+							 <&cpu6 11 11>, <&cpu7 11 11>;
+				};
+
+				map4 {
+					trip = <&mngs_trip4>;
+					cooling-device = <&cpu4 11 11>, <&cpu5 11 11>,
+							 <&cpu6 11 11>, <&cpu7 11 11>;
+				};
+
+				map5 {
+					trip = <&mngs_trip5>;
+					cooling-device = <&cpu4 11 11>, <&cpu5 11 11>,
+							 <&cpu6 11 11>, <&cpu7 11 11>;
+				};
+			};
+		};
+
+		apollo-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu_apollo>;
+
+			trips {
+				apollo_trip0: trip-76 {
+					temperature = <76000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				apollo_trip1: trip-81 {
+					temperature = <81000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				apollo_trip2: trip-86 {
+					temperature = <86000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				apollo_trip3: trip-91 {
+					temperature = <91000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				apollo_trip4: trip-96 {
+					temperature = <96000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				apollo_trip5: trip-101 {
+					temperature = <101000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				trip-115 {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				/* 1482 MHz */
+				map0 {
+					trip = <&apollo_trip0>;
+					cooling-device = <&cpu0 0 0>, <&cpu1 0 0>,
+							 <&cpu2 0 0>, <&cpu3 0 0>;
+				};
+
+				/* 1378 MHz */
+				map1 {
+					trip = <&apollo_trip1>;
+					cooling-device = <&cpu0 1 1>, <&cpu1 1 1>,
+							 <&cpu2 1 1>, <&cpu3 1 1>;
+				};
+
+				/* 1170 MHz */
+				map2 {
+					trip = <&apollo_trip2>;
+					cooling-device = <&cpu0 3 3>, <&cpu1 3 3>,
+							 <&cpu2 3 3>, <&cpu3 3 3>;
+				};
+
+				/* 1066 MHz */
+				map3 {
+					trip = <&apollo_trip3>;
+					cooling-device = <&cpu0 4 4>, <&cpu1 4 4>,
+							 <&cpu2 4 4>, <&cpu3 4 4>;
+				};
+
+				/* 442 MHz */
+				map4 {
+					trip = <&apollo_trip4>;
+					cooling-device = <&cpu0 10 10>, <&cpu1 10 10>,
+							 <&cpu2 10 10>, <&cpu3 10 10>;
+				};
+
+				map5 {
+					trip = <&apollo_trip5>;
+					cooling-device = <&cpu0 10 10>, <&cpu1 10 10>,
+							 <&cpu2 10 10>, <&cpu3 10 10>;
+				};
+			};
+		};
+
+		/* No GPU frequency scaling yet: only the hardware trip. */
+		g3d-thermal {
+			polling-delay-passive = <0>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu_g3d>;
+
+			trips {
+				trip-115 {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+		};
+	};
+};
+
+/*
+ * The cluster supplies: the vendor range, with vdd_mngs only up to the
+ * highest voltage the operating points of any chip need with the cold offset
+ * (1.1 V). That keeps vdd_mngs plus the largest offset (100 mV) of the SRAM
+ * supply that the PMIC derives from it (LDO7) within 1.25 V, where the vendor
+ * kernel keeps the two in sync.
+ */
+&s2mps16_buck2 {
+	regulator-max-microvolt = <1100000>;
+};
+
+/* Power off as the vendor kernel does: drive PS_HOLD low (bit 8). */
+&poweroff {
+	mask = <0x100>;
+	value = <0x0>;
+};
+
+/*
+ * The SRAM settings of the clusters: the Mongoose cluster follows the voltage
+ * of vdd_mngs with the three settings of the vendor kernel, the Cortex-A53
+ * cluster takes the one value the vendor kernel writes at every voltage.
+ * The thermal sensors of the two clusters and of the GPU.
  */
 &soc {
 	syscon@11850000 {
 		compatible = "samsung,exynos8890-mngs-sysreg", "syscon";
 		reg = <0x11850000 0x1044>;
 		clocks = <&cmu_mngs CLK_GOUT_MNGS_PCLK_SYSREG_MNGS>;
-		samsung,ema-con = <0x001095b9>;
-		samsung,assist-con = <0x0>;
+		vdd-supply = <&s2mps16_buck2>;
+		samsung,sram-settings = <1106000 0x000e91b9 0x0>,
+					<900000 0x001091b9 0x0>,
+					<0 0x001095b9 0x0>;
+	};
+
+	syscon@11940000 {
+		compatible = "samsung,exynos8890-apollo-sysreg", "syscon";
+		reg = <0x11940000 0x324>;
+		clocks = <&cmu_apollo CLK_GOUT_APOLLO_PCLK_SYSREG_APOLLO>;
+		samsung,ema-con = <0x492>;
+	};
+
+	tmu_mngs: tmu@10060000 {
+		compatible = "samsung,exynos8890-tmu";
+		reg = <0x10060000 0x200>;
+		interrupts = <GIC_SPI 77 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cmu_peris CLK_GOUT_PERIS_PCLK_SFR_APBIF_TMU>,
+			 <&cmu_peris CLK_GOUT_PERIS_SCLK_TMU>;
+		clock-names = "tmu_apbif", "tmu_sclk";
+		#thermal-sensor-cells = <0>;
+	};
+
+	tmu_apollo: tmu@10064000 {
+		compatible = "samsung,exynos8890-tmu";
+		reg = <0x10064000 0x200>;
+		interrupts = <GIC_SPI 75 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cmu_peris CLK_GOUT_PERIS_PCLK_SFR_APBIF_TMU>,
+			 <&cmu_peris CLK_GOUT_PERIS_SCLK_TMU>;
+		clock-names = "tmu_apbif", "tmu_sclk";
+		#thermal-sensor-cells = <0>;
+	};
+
+	tmu_g3d: tmu@10068000 {
+		compatible = "samsung,exynos8890-tmu";
+		reg = <0x10068000 0x200>;
+		interrupts = <GIC_SPI 78 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cmu_peris CLK_GOUT_PERIS_PCLK_SFR_APBIF_TMU>,
+			 <&cmu_peris CLK_GOUT_PERIS_SCLK_TMU>;
+		clock-names = "tmu_apbif", "tmu_sclk";
+		#thermal-sensor-cells = <0>;
 	};
 };
