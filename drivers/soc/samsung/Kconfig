@@ -38,16 +38,18 @@ config EXYNOS_USI
 	  is usually done in USI node in Device Tree.
 
 config EXYNOS8890_MNGS_SYSREG
-	bool "Exynos 8890 Mongoose cluster SRAM setup"
+	bool "Exynos 8890 CPU cluster SRAM setup"
 	depends on ARM64 && (ARCH_EXYNOS || COMPILE_TEST)
 	select MFD_SYSCON
 	help
-	  Set up the SRAMs of the cluster of Samsung Mongoose M1 cores of the
-	  Exynos 8890 (MNGS_EMA_CON and MNGS_ASSIST_CON of SYSREG_MNGS) with
-	  the values the device tree gives for the voltage the board runs the
-	  cluster at, when a core of the cluster comes online.
+	  Set up the SRAMs of the CPU clusters of the Exynos 8890
+	  (MNGS_EMA_CON and MNGS_ASSIST_CON of SYSREG_MNGS, APOLLO_EMA_CON of
+	  SYSREG_APOLLO) with the values the device tree gives, either fixed or
+	  following the voltage of the cluster supply, while a core of the
+	  cluster is online.
 
-	  Say Y if the kernel brings up the Mongoose M1 cores of an Exynos 8890.
+	  Say Y if the kernel brings up the Mongoose M1 cores of an Exynos 8890
+	  or changes the voltage of its CPU clusters.
 
 config EXYNOS_PMU
 	bool "Exynos PMU controller driver" if COMPILE_TEST
