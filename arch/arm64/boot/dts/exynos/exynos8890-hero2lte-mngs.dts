@@ -13,6 +13,11 @@
  * started with PSCI CPU_ON like the Cortex-A53 cores; the secure firmware
  * powers the cluster up. There are no idle states: the cores only stop in WFI
  * or through PSCI CPU_OFF.
+ *
+ * capacity-dmips-mhz: the capacity per MHz of the two cores, from the
+ * efficiency table of the vendor kernel (Mongoose 5035, Cortex-A53 2048),
+ * scaled to 1024 for the Mongoose M1: 2048 * 1024 / 5035 = 417 for the
+ * Cortex-A53 nodes.
  */
 &{/cpus} {
 	cpu4: cpu@0 {
@@ -23,6 +28,7 @@
 		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
 		cpu-supply = <&s2mps16_buck2>;
 		operating-points-v2 = <&mngs_opp_table>;
+		capacity-dmips-mhz = <1024>;
 		#cooling-cells = <2>;
 	};
 
@@ -34,6 +40,7 @@
 		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
 		cpu-supply = <&s2mps16_buck2>;
 		operating-points-v2 = <&mngs_opp_table>;
+		capacity-dmips-mhz = <1024>;
 		#cooling-cells = <2>;
 	};
 
@@ -45,6 +52,7 @@
 		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
 		cpu-supply = <&s2mps16_buck2>;
 		operating-points-v2 = <&mngs_opp_table>;
+		capacity-dmips-mhz = <1024>;
 		#cooling-cells = <2>;
 	};
 
@@ -56,6 +64,7 @@
 		clocks = <&cmu_mngs CLK_MNGS_CPUCLK>;
 		cpu-supply = <&s2mps16_buck2>;
 		operating-points-v2 = <&mngs_opp_table>;
+		capacity-dmips-mhz = <1024>;
 		#cooling-cells = <2>;
 	};
 };
@@ -89,6 +98,7 @@
 	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
 	cpu-supply = <&s2mps16_buck3>;
 	operating-points-v2 = <&apollo_opp_table>;
+	capacity-dmips-mhz = <417>;
 	#cooling-cells = <2>;
 };
 
@@ -96,6 +106,7 @@
 	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
 	cpu-supply = <&s2mps16_buck3>;
 	operating-points-v2 = <&apollo_opp_table>;
+	capacity-dmips-mhz = <417>;
 	#cooling-cells = <2>;
 };
 
@@ -103,6 +114,7 @@
 	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
 	cpu-supply = <&s2mps16_buck3>;
 	operating-points-v2 = <&apollo_opp_table>;
+	capacity-dmips-mhz = <417>;
 	#cooling-cells = <2>;
 };
 
@@ -110,6 +122,7 @@
 	clocks = <&cmu_apollo CLK_APOLLO_CPUCLK>;
 	cpu-supply = <&s2mps16_buck3>;
 	operating-points-v2 = <&apollo_opp_table>;
+	capacity-dmips-mhz = <417>;
 	#cooling-cells = <2>;
 };
 
