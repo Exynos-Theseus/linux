@@ -51,6 +51,20 @@ config EXYNOS8890_MNGS_SYSREG
 	  Say Y if the kernel brings up the Mongoose M1 cores of an Exynos 8890
 	  or changes the voltage of its CPU clusters.
 
+config EXYNOS8890_G3D_ASV
+	bool "Exynos 8890 GPU operating point voltages"
+	depends on ARM64 && (ARCH_EXYNOS || COMPILE_TEST)
+	depends on HAVE_ARM_SMCCC && PM_OPP && REGULATOR && THERMAL_OF
+	select OF_DYNAMIC
+	help
+	  Give the Mali-T880 of the Exynos 8890 the operating points of its
+	  device tree with the voltages of the chip: the driver reads the
+	  fused voltage group through the secure firmware and computes the
+	  voltages the way the vendor kernel does. While the GPU is cold or
+	  its temperature is unknown, it is limited to its lowest rate.
+
+	  Say Y if the device tree has an exynos8890-g3d-asv node.
+
 config EXYNOS_PMU
 	bool "Exynos PMU controller driver" if COMPILE_TEST
 	depends on ARCH_EXYNOS || ((ARM || ARM64) && COMPILE_TEST)

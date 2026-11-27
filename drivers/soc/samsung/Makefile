@@ -6,6 +6,7 @@ exynos_chipid-y			+= exynos-chipid.o exynos-asv.o
 
 obj-$(CONFIG_EXYNOS_USI)	+= exynos-usi.o
 obj-$(CONFIG_EXYNOS8890_MNGS_SYSREG)	+= exynos8890-mngs-sysreg.o
+obj-$(CONFIG_EXYNOS8890_G3D_ASV)	+= exynos8890-g3d-asv.o
 
 obj-$(CONFIG_EXYNOS_PMU)	+= exynos-pmu.o
 
