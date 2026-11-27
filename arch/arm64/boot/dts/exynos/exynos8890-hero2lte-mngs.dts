@@ -239,6 +239,40 @@
 		};
 	};
 
+	/*
+	 * GPU frequency scaling (panfrost devfreq): rates of the vendor GPU
+	 * driver up to 419.25 MHz, the highest one at which the vendor kernel
+	 * keeps vdd_extra (the GPU SRAM supply) at the 750 mV the boot loader
+	 * leaves on this chip. The operating points have no voltages and the
+	 * GPU does not reference them: CONFIG_EXYNOS8890_G3D_ASV adds the
+	 * voltages of the fused voltage group of the chip and links the table
+	 * to the GPU before panfrost binds, or leaves the GPU at the rate and
+	 * voltage of the boot loader.
+	 */
+	gpu_opp_table: opp-table-2 {
+		compatible = "operating-points-v2";
+
+		opp-419250000 {
+			opp-hz = /bits/ 64 <419250000>;
+		};
+
+		opp-338000000 {
+			opp-hz = /bits/ 64 <338000000>;
+		};
+
+		opp-260000000 {
+			opp-hz = /bits/ 64 <260000000>;
+		};
+	};
+
+	g3d-asv {
+		compatible = "samsung,exynos8890-g3d-asv";
+		samsung,gpu = <&gpu>;
+		samsung,opp-table = <&gpu_opp_table>;
+		vdd-g3d-supply = <&s2mps16_buck6>;
+		vdd-g3dm-supply = <&s2mps16_buck11>;
+	};
+
 	thermal-zones {
 		/*
 		 * The trip points and limits of the vendor kernel (ECT of the
@@ -430,17 +464,87 @@
 			};
 		};
 
-		/* No GPU frequency scaling yet: only the hardware trip. */
 		g3d-thermal {
-			polling-delay-passive = <0>;
+			polling-delay-passive = <100>;
 			polling-delay = <1000>;
 			thermal-sensors = <&tmu_g3d>;
 
 			trips {
+				g3d_trip0: trip-76 {
+					temperature = <76000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				g3d_trip1: trip-81 {
+					temperature = <81000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				g3d_trip2: trip-86 {
+					temperature = <86000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				g3d_trip3: trip-91 {
+					temperature = <91000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				g3d_trip4: trip-96 {
+					temperature = <96000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				g3d_trip5: trip-101 {
+					temperature = <101000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
 				trip-115 {
 					temperature = <115000>;
 					hysteresis = <0>;
 					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				/* 419.25 MHz (vendor: 650 MHz up to 86 C, 546 MHz from 91 C) */
+				map0 {
+					trip = <&g3d_trip0>;
+					cooling-device = <&gpu 0 0>;
+				};
+
+				map1 {
+					trip = <&g3d_trip1>;
+					cooling-device = <&gpu 0 0>;
+				};
+
+				map2 {
+					trip = <&g3d_trip2>;
+					cooling-device = <&gpu 0 0>;
+				};
+
+				map3 {
+					trip = <&g3d_trip3>;
+					cooling-device = <&gpu 0 0>;
+				};
+
+				/* 338 MHz */
+				map4 {
+					trip = <&g3d_trip4>;
+					cooling-device = <&gpu 1 1>;
+				};
+
+				/* 260 MHz */
+				map5 {
+					trip = <&g3d_trip5>;
+					cooling-device = <&gpu 2 2>;
 				};
 			};
 		};
@@ -456,6 +560,18 @@
  */
 &s2mps16_buck2 {
 	regulator-max-microvolt = <1100000>;
+};
+
+/*
+ * The GPU clock keeps the GPU running from the bus PLL while the G3D PLL
+ * relocks; the gate of the G3D bus clock stays the second clock. The
+ * operating points come from exynos8890-g3d-asv (no power domain: the boot
+ * loader leaves the G3D domain on).
+ */
+&gpu {
+	clocks = <&cmu_g3d CLK_G3D_G3DCLK>, <&cmu_g3d CLK_GOUT_G3D_ACLK_G3D>;
+	clock-names = "core", "bus";
+	#cooling-cells = <2>;
 };
 
 /* Power off as the vendor kernel does: drive PS_HOLD low (bit 8). */
