@@ -21,6 +21,7 @@
  * @CPUCLK_LAYOUT_E850_CL1: Exynos850 cluster 1 compatible layout
  * @CPUCLK_LAYOUT_E8890_APOLLO: Exynos8890 Cortex-A53 cluster layout
  * @CPUCLK_LAYOUT_E8890_MNGS: Exynos8890 Mongoose cluster layout
+ * @CPUCLK_LAYOUT_E8890_G3D: Exynos8890 G3D (GPU) block, the same structure
  */
 enum exynos_cpuclk_layout {
 	CPUCLK_LAYOUT_E4210,
@@ -29,6 +30,7 @@ enum exynos_cpuclk_layout {
 	CPUCLK_LAYOUT_E850_CL1,
 	CPUCLK_LAYOUT_E8890_APOLLO,
 	CPUCLK_LAYOUT_E8890_MNGS,
+	CPUCLK_LAYOUT_E8890_G3D,
 };
 
 /**

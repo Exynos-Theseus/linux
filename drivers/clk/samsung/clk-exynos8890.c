@@ -30,7 +30,7 @@
 #define DISP1_NR_CLK	(CLK_GOUT_DISP1_SCLK_PROMISE_DISP1 + 1)
 #define FSYS0_NR_CLK	(CLK_GOUT_FSYS0_SCLK_USBHOST20_REF_CLK + 1)
 #define FSYS1_NR_CLK	(CLK_GOUT_FSYS1_SCLK_PROMISE_FSYS1 + 1)
-#define G3D_NR_CLK	(CLK_GOUT_G3D_SCLK_ASYNCAXI_G3D + 1)
+#define G3D_NR_CLK	(CLK_G3D_G3DCLK + 1)
 #define MIF0_NR_CLK	(CLK_GOUT_MIF0_RCLK_DREX + 1)
 #define MIF1_NR_CLK	(CLK_GOUT_MIF1_RCLK_DREX + 1)
 #define MIF2_NR_CLK	(CLK_GOUT_MIF2_RCLK_DREX + 1)
@@ -6762,8 +6762,10 @@ PNAME(g3d_mux_g3d_p)		= { "mout_g3d_g3d_pll_user",
 				    "mout_g3d_bus_pll_user" };
 
 static const struct samsung_mux_clock g3d_mux_clks[] __initconst = {
-	MUX(CLK_MOUT_G3D_G3D_PLL_USER, "mout_g3d_g3d_pll_user",
-	    g3d_mux_g3d_pll_user_p, CLK_CON_MUX_G3D_PLL_USER, 12, 1),
+	MUX_F(CLK_MOUT_G3D_G3D_PLL_USER, "mout_g3d_g3d_pll_user",
+	      g3d_mux_g3d_pll_user_p, CLK_CON_MUX_G3D_PLL_USER, 12, 1,
+	      CLK_SET_RATE_PARENT | CLK_SET_RATE_NO_REPARENT |
+	      CLK_RECALC_NEW_RATES, 0),
 	MUX(CLK_MOUT_G3D_BUS_PLL_USER, "mout_g3d_bus_pll_user",
 	    g3d_mux_bus_pll_user_p, CLK_CON_MUX_BUS_PLL_USER_G3D, 12, 1),
 	MUX(CLK_MOUT_G3D_G3D, "mout_g3d_g3d", g3d_mux_g3d_p, CLK_CON_MUX_G3D,
@@ -6771,14 +6773,45 @@ static const struct samsung_mux_clock g3d_mux_clks[] __initconst = {
 };
 
 static const struct samsung_div_clock g3d_div_clks[] __initconst = {
-	DIV(CLK_DOUT_G3D_ACLK_G3D, "dout_g3d_aclk_g3d", "mout_g3d_g3d",
-	    CLK_CON_DIV_ACLK_G3D, 0, 3),
-	DIV(CLK_DOUT_G3D_PCLK_G3D, "dout_g3d_pclk_g3d", "dout_g3d_aclk_g3d",
-	    CLK_CON_DIV_PCLK_G3D, 0, 3),
-	DIV(CLK_DOUT_G3D_SCLK_HPM_G3D, "dout_g3d_sclk_hpm_g3d", "mout_g3d_g3d",
-	    CLK_CON_DIV_SCLK_HPM_G3D, 0, 2),
-	DIV(CLK_DOUT_G3D_SCLK_ATE_G3D, "dout_g3d_sclk_ate_g3d", "mout_g3d_g3d",
-	    CLK_CON_DIV_SCLK_ATE_G3D, 0, 4),
+	DIV_F(CLK_DOUT_G3D_ACLK_G3D, "dout_g3d_aclk_g3d", "mout_g3d_g3d",
+	      CLK_CON_DIV_ACLK_G3D, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_G3D_PCLK_G3D, "dout_g3d_pclk_g3d", "dout_g3d_aclk_g3d",
+	      CLK_CON_DIV_PCLK_G3D, 0, 3,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_G3D_SCLK_HPM_G3D, "dout_g3d_sclk_hpm_g3d", "mout_g3d_g3d",
+	      CLK_CON_DIV_SCLK_HPM_G3D, 0, 2,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+	DIV_F(CLK_DOUT_G3D_SCLK_ATE_G3D, "dout_g3d_sclk_ate_g3d", "mout_g3d_g3d",
+	      CLK_CON_DIV_SCLK_ATE_G3D, 0, 4,
+	      CLK_GET_RATE_NOCACHE, CLK_DIVIDER_READ_ONLY),
+};
+
+/*
+ * Divider ratios (register values) of CMU_G3D per GPU clock rate, as the
+ * vendor kernel programs them (ECT of the boot loader), for the rates of the
+ * vendor GPU driver from 260 to 650 MHz whose rate is a whole kHz.
+ */
+#define E8890_G3D_DIV(aclk, pclk, hpm, ate)				\
+	(((aclk) << 0) | ((pclk) << 4) | ((hpm) << 8) | ((ate) << 12))
+
+static const struct exynos_cpuclk_cfg_data g3d_cpuclk_d[] __initconst = {
+	{ 650000, E8890_G3D_DIV(0, 4, 2, 3), },
+	{ 546000, E8890_G3D_DIV(0, 4, 2, 3), },
+	{ 419250, E8890_G3D_DIV(0, 4, 1, 3), },
+	{ 338000, E8890_G3D_DIV(0, 4, 1, 3), },
+	{ 260000, E8890_G3D_DIV(0, 4, 1, 3), },
+	{ 0 },
+};
+
+/*
+ * The GPU clock: the G3D block keeps running from the bus PLL of CMU_TOP
+ * while the G3D PLL relocks, as for the CPU clusters.
+ */
+static const struct samsung_cpu_clock g3d_cpu_clks[] __initconst = {
+	CPU_CLK(CLK_G3D_G3DCLK, "g3dclk", CLK_MOUT_G3D_G3D_PLL_USER,
+		CLK_MOUT_G3D_BUS_PLL_USER, 0, 0x0,
+		CPUCLK_LAYOUT_E8890_G3D, g3d_cpuclk_d),
 };
 
 static const struct samsung_gate_clock g3d_gate_clks[] __initconst = {
@@ -6868,6 +6901,8 @@ static const struct samsung_cmu_info g3d_cmu_info __initconst = {
 	.nr_div_clks		= ARRAY_SIZE(g3d_div_clks),
 	.gate_clks		= g3d_gate_clks,
 	.nr_gate_clks		= ARRAY_SIZE(g3d_gate_clks),
+	.cpu_clks		= g3d_cpu_clks,
+	.nr_cpu_clks		= ARRAY_SIZE(g3d_cpu_clks),
 	.nr_clk_ids		= G3D_NR_CLK,
 	.clk_regs		= g3d_clk_regs,
 	.nr_clk_regs		= ARRAY_SIZE(g3d_clk_regs),

@@ -642,6 +642,27 @@ static const struct exynos_cpuclk_regs e8890_mngs_cpuclk_regs = {
 };
 
 /*
+ * CMU_G3D has the same structure as the CPU clock blocks: a PLL user MUX, a
+ * MUX (bit 12 of 0x20c, status in 0x60c) between it and the bus PLL user MUX
+ * (status in 0x604), and the dividers the vendor kernel programs per GPU
+ * clock rate.
+ */
+static const struct exynos_cpuclk_div e8890_g3d_divs[] = {
+	{ 0x400, 3 },	/* ACLK_G3D */
+	{ 0x404, 3 },	/* PCLK_G3D */
+	{ 0x408, 2 },	/* SCLK_HPM_G3D */
+	{ 0x40c, 4 },	/* SCLK_ATE_G3D */
+};
+
+static const struct exynos_cpuclk_regs e8890_g3d_cpuclk_regs = {
+	.mux		= 0x20c,
+	.mux_stat	= 0x60c,
+	.user_mux_stat	= 0x604,
+	.cdivs		= e8890_g3d_divs,
+	.nr_cdivs	= ARRAY_SIZE(e8890_g3d_divs),
+};
+
+/*
  * The alternate parent is the bus PLL clock of CMU_TOP, which reaches the CPU
  * clock block through a divider and a gate of CMU_TOP and a user MUX of the
  * CPU clock block: user MUX -> gate -> divider. The user MUX selects the
@@ -673,6 +694,20 @@ static int exynos8890_alt_parent_set_max_rate(struct clk_hw *div,
 	ratio = rate ? DIV_ROUND_UP(divp_rate, rate) : 1;
 
 	return clk_set_rate(div->clk, DIV_ROUND_UP(divp_rate, ratio));
+}
+
+/*
+ * The alternate parent must not come from the PLL whose rate changes: the
+ * source MUX of CMU_TOP for the G3D block can select the G3D PLL itself.
+ */
+static bool exynos8890_alt_parent_uses(const struct clk_hw *hw,
+				       const struct clk_hw *pll)
+{
+	for (; hw; hw = clk_hw_get_parent(hw))
+		if (hw == pll)
+			return true;
+
+	return false;
 }
 
 static int exynos8890_wait_mux(void __iomem *reg, u32 val)
@@ -740,7 +775,7 @@ static int exynos8890_cpuclk_pre_rate_change(struct clk_notifier_data *ndata,
 	const struct exynos_cpuclk_regs * const regs = cpuclk->chip->regs;
 	const struct exynos_cpuclk_cfg_data *cfg_data = cpuclk->cfg;
 	const struct clk_hw *alt_parent = cpuclk->alt_parent;
-	struct clk_hw *gate, *div, *osc;
+	struct clk_hw *gate, *div, *osc, *pll;
 	unsigned long flags;
 	int ret;
 
@@ -757,6 +792,13 @@ static int exynos8890_cpuclk_pre_rate_change(struct clk_notifier_data *ndata,
 	osc = clk_hw_get_parent_by_index(alt_parent, 0);
 	if (!osc)
 		return -ENOENT;
+
+	pll = clk_hw_get_parent(clk_hw_get_parent(&cpuclk->hw));
+	if (!pll || exynos8890_alt_parent_uses(div, pll)) {
+		pr_err("%s: the alternate parent of %s depends on its PLL\n",
+		       __func__, clk_hw_get_name(&cpuclk->hw));
+		return -EINVAL;
+	}
 
 	ret = clk_prepare_enable(gate->clk);
 	if (ret)
@@ -922,6 +964,11 @@ static const struct exynos_cpuclk_chip exynos_clkcpu_chips[] = {
 	},
 	[CPUCLK_LAYOUT_E8890_MNGS] = {
 		.regs		= &e8890_mngs_cpuclk_regs,
+		.pre_rate_cb	= exynos8890_cpuclk_pre_rate_change,
+		.post_rate_cb	= exynos8890_cpuclk_post_rate_change,
+	},
+	[CPUCLK_LAYOUT_E8890_G3D] = {
+		.regs		= &e8890_g3d_cpuclk_regs,
 		.pre_rate_cb	= exynos8890_cpuclk_pre_rate_change,
 		.post_rate_cb	= exynos8890_cpuclk_post_rate_change,
 	},
