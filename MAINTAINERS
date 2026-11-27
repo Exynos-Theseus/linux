@@ -22901,6 +22901,7 @@ SAMSUNG EXYNOS8890 SOC DRIVERS
 M:	Wilson Ying <wilson@exynos-theseus.org>
 L:	linux-samsung-soc@vger.kernel.org
 S:	Maintained
+F:	Documentation/devicetree/bindings/soc/samsung/samsung,exynos8890-g3d-asv.yaml
 F:	Documentation/devicetree/bindings/soc/samsung/samsung,exynos8890-mngs-sysreg.yaml
 F:	drivers/cpufreq/exynos8890-cpufreq.c
 F:	drivers/soc/samsung/exynos8890-mngs-sysreg.c

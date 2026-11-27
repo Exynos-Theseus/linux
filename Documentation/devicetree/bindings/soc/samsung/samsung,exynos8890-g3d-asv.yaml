@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/soc/samsung/samsung,exynos8890-g3d-asv.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung Exynos 8890 GPU voltages per chip (ASV)
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description: |
+  The voltage the Mali-T880 of the Exynos 8890 needs at a clock rate is set
+  per chip: fuses, which the secure firmware gives access to, select a
+  voltage table and a voltage group (adaptive supply voltage, ASV). The
+  voltage of the GPU SRAM at a rate depends on the chip as well.
+
+  The operating points of the GPU are in a table that has no voltages and
+  that the GPU node does not reference. The operating system adds the
+  voltages of the chip to the operating points and makes the table the one
+  of the GPU before the GPU driver uses it; it does not change the SRAM
+  supply, and gives the GPU no operating points when one of them needs a
+  higher SRAM voltage than the supply has.
+
+properties:
+  compatible:
+    const: samsung,exynos8890-g3d-asv
+
+  samsung,gpu:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: The Mali-T880 node.
+
+  samsung,opp-table:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Operating points of the GPU, an operating-points-v2 table whose
+      entries have opp-hz and no opp-microvolt.
+
+  vdd-g3d-supply:
+    description: Supply of the GPU, the one of the Mali-T880 node.
+
+  vdd-g3dm-supply:
+    description: Supply of the GPU SRAM.
+
+required:
+  - compatible
+  - samsung,gpu
+  - samsung,opp-table
+  - vdd-g3d-supply
+  - vdd-g3dm-supply
+
+additionalProperties: false
+
+examples:
+  - |
+    g3d-asv {
+        compatible = "samsung,exynos8890-g3d-asv";
+        samsung,gpu = <&gpu>;
+        samsung,opp-table = <&gpu_opp_table>;
+        vdd-g3d-supply = <&vdd_g3d>;
+        vdd-g3dm-supply = <&vdd_extra>;
+    };
