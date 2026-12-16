@@ -20,6 +20,25 @@
 		device_type = "memory";
 		reg = <0x40000000 0x3fc00000>;
 	};
+
+	modem {
+		compatible = "intel,xmm6262";
+		firmware-name = "samsung/m0/modem.bin";
+		power-gpios = <&gpl2 5 GPIO_ACTIVE_HIGH>;		/* CP_ON */
+		reset-gpios = <&gpx3 2 GPIO_ACTIVE_LOW>;		/* CP_RST */
+		reset-request-gpios = <&gpm3 3 GPIO_ACTIVE_LOW>;	/* CP_REQ_RESET */
+		host-active-gpios = <&gpf1 6 GPIO_ACTIVE_HIGH>;		/* PDA_ACTIVE */
+		link-active-gpios = <&gpf1 1 GPIO_ACTIVE_HIGH>;		/* ACTIVE_STATE */
+		modem-wakeup-gpios = <&gpx1 0 GPIO_ACTIVE_HIGH>;	/* IPC_SLAVE_WAKEUP */
+		modem-active-gpios = <&gpx1 6 GPIO_ACTIVE_HIGH>;	/* PHONE_ACTIVE */
+		crash-dump-gpios = <&gpx1 2 GPIO_ACTIVE_HIGH>;		/* CP_DUMP_INT */
+		host-wakeup-gpios = <&gpx1 1 GPIO_ACTIVE_HIGH>;		/* IPC_HOST_WAKEUP */
+	};
+};
+
+&ehci {
+	/* the modem sits on one of the HSIC ports */
+	status = "okay";
 };
 
 &mshc_0 {
