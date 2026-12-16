@@ -5,8 +5,9 @@ config WWAN_SAMSUNG_XMM626X
 	depends on USB && OF && GPIOLIB
 	select CRC32
 	help
-	  Driver for the Intel XMM6260 modem as wired in the Samsung
-	  Galaxy S II (GT-I9100). It powers the modem, sends it the
+	  Driver for the Intel XMM6260 and XMM6262 modems as wired in the
+	  Samsung Galaxy S II (GT-I9100), Galaxy S III (GT-I9300) and
+	  Galaxy Note II (GT-N7100). It powers the modem, sends it the
 	  firmware and the NV data through the boot ROM, and exposes the
 	  control and remote file system channels as WWAN ports of type
 	  SIPC and SIPC_RFS. Packet data goes through WWAN network links,

@@ -108,7 +108,7 @@ int xmm626x_cmd_build(struct xmm626x_boot_state *st, u16 code,
 			return -EINVAL;
 		addr = get_unaligned_le32(data);
 		if (addr == XMM626X_FW_ADDRESS)
-			st->limit = XMM626X_FW_SIZE;
+			st->limit = XMM626X_FW_MAX_SIZE;
 		else if (addr == XMM626X_NV_ADDRESS)
 			st->limit = XMM626X_NV_SIZE;
 		else
@@ -294,6 +294,7 @@ static int xmm626x_load(struct xmm626x_boot *b, u32 addr, const u8 *data,
  * xmm626x_boot_run - boot the modem from its boot ROM
  * @ops: byte pipe to the boot ROM
  * @ctx: context for @ops
+ * @layout: where the PSI and the firmware are in @image
  * @image: the Samsung modem image
  * @image_len: length of @image, at least XMM626X_IMAGE_MIN_SIZE
  * @nv: the NV data, exactly XMM626X_NV_SIZE bytes
@@ -306,6 +307,7 @@ static int xmm626x_load(struct xmm626x_boot *b, u32 addr, const u8 *data,
  * Return: 0, or a negative error code naming the failed step's cause.
  */
 int xmm626x_boot_run(const struct xmm626x_boot_ops *ops, void *ctx,
+		     const struct xmm626x_layout *layout,
 		     const u8 *image, size_t image_len,
 		     const u8 *nv, size_t nv_len, u8 *chip_id)
 {
@@ -315,6 +317,10 @@ int xmm626x_boot_run(const struct xmm626x_boot_ops *ops, void *ctx,
 
 	if (image_len < XMM626X_IMAGE_MIN_SIZE || nv_len != XMM626X_NV_SIZE)
 		return -EINVAL;
+	if (layout->psi_size > U16_MAX ||
+	    layout->psi_offset + layout->psi_size > XMM626X_EBL_OFFSET ||
+	    layout->fw_size > XMM626X_FW_MAX_SIZE)
+		return -EINVAL;
 
 	b.buf = kmalloc(XMM626X_CMD_BUF_LEN, GFP_KERNEL);
 	if (!b.buf)
@@ -322,8 +328,8 @@ int xmm626x_boot_run(const struct xmm626x_boot_ops *ops, void *ctx,
 
 	ret = xmm626x_hello(&b, chip_id);
 	if (!ret)
-		ret = xmm626x_send_psi(&b, image + XMM626X_PSI_OFFSET,
-				       XMM626X_PSI_SIZE);
+		ret = xmm626x_send_psi(&b, image + layout->psi_offset,
+				       layout->psi_size);
 	if (!ret)
 		ret = xmm626x_send_ebl(&b, image + XMM626X_EBL_OFFSET,
 				       XMM626X_EBL_SIZE);
@@ -335,7 +341,7 @@ int xmm626x_boot_run(const struct xmm626x_boot_ops *ops, void *ctx,
 				  XMM626X_SEC_SIZE, true);
 	if (!ret)
 		ret = xmm626x_load(&b, XMM626X_FW_ADDRESS,
-				   image + XMM626X_FW_OFFSET, XMM626X_FW_SIZE);
+				   image + XMM626X_FW_OFFSET, layout->fw_size);
 	if (!ret)
 		ret = xmm626x_load(&b, XMM626X_NV_ADDRESS, nv, nv_len);
 	if (!ret) {
@@ -351,6 +357,25 @@ int xmm626x_boot_run(const struct xmm626x_boot_ops *ops, void *ctx,
 	return ret;
 }
 EXPORT_SYMBOL_GPL(xmm626x_boot_run);
+
+/* XMM6260 (Galaxy S II): the PSI fills the first 60 KiB */
+const struct xmm626x_layout xmm6260_layout = {
+	.psi_offset = 0x0,
+	.psi_size = 0xf000,
+	.fw_size = 0x9d8000,
+};
+EXPORT_SYMBOL_GPL(xmm6260_layout);
+
+/*
+ * XMM6262 (Galaxy S III, Galaxy Note II): the PSI starts 4 KiB into the
+ * image and the firmware ends where the SEC_START data begins.
+ */
+const struct xmm626x_layout xmm6262_layout = {
+	.psi_offset = 0x1000,
+	.psi_size = 0xe000,
+	.fw_size = 0x9d7800,
+};
+EXPORT_SYMBOL_GPL(xmm6262_layout);
 
 /**
  * xmm626x_relink_run() - bring the HSIC link back after HW_RESET

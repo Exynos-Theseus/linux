@@ -527,6 +527,8 @@ struct sim {
 	size_t in_have, in_want;
 	u8 xor;
 	size_t left;
+	const struct xmm626x_layout *layout;
+	u8 psi_xor;
 
 	u8 out[512];
 	size_t out_have;
@@ -670,12 +672,12 @@ static void sim_byte_block(struct sim *s)
 		break;
 	case SIM_PSI_HDR:
 		if (s->in[0] != 0x30 || s->in[3] != 0xff ||
-		    get_unaligned_le16(s->in + 1) != XMM626X_PSI_SIZE) {
+		    get_unaligned_le16(s->in + 1) != s->layout->psi_size) {
 			sim_fail(s);
 			break;
 		}
 		s->xor = 0;
-		s->left = XMM626X_PSI_SIZE;
+		s->left = s->layout->psi_size;
 		sim_expect(s, SIM_PSI, 0);
 		break;
 	case SIM_PSI_CRC:
@@ -683,6 +685,7 @@ static void sim_byte_block(struct sim *s)
 			sim_fail(s);
 			break;
 		}
+		s->psi_xor = s->xor;
 		sim_reply(s, "0123456789abcdefghijkl", 22);
 		sim_reply(s, "\x01\x01", 2);
 		sim_reply16(s, 0x1234);		/* noise before the ack */
@@ -812,6 +815,7 @@ static void boot_fixture_init(struct kunit *test, struct boot_fixture *f)
 	for (i = 0; i < XMM626X_NV_SIZE; i++)
 		f->nv[i] = (i * 13) ^ (i >> 11);
 	f->sim->test = test;
+	f->sim->layout = &xmm6260_layout;
 	sim_expect(f->sim, SIM_HELLO, 4);
 }
 
@@ -837,8 +841,9 @@ static void xmm626x_test_boot(struct kunit *test)
 	s->ignore_hellos = 3;
 	s->refuse_hellos = 2;
 
-	ret = xmm626x_boot_run(&sim_ops, s, f.image, XMM626X_IMAGE_MIN_SIZE,
-			       f.nv, XMM626X_NV_SIZE, &chip);
+	ret = xmm626x_boot_run(&sim_ops, s, &xmm6260_layout, f.image,
+			       XMM626X_IMAGE_MIN_SIZE, f.nv, XMM626X_NV_SIZE,
+			       &chip);
 	KUNIT_EXPECT_EQ(test, ret, 0);
 	KUNIT_EXPECT_EQ(test, s->failures, 0U);
 	KUNIT_EXPECT_EQ(test, s->state, SIM_DONE);
@@ -846,13 +851,80 @@ static void xmm626x_test_boot(struct kunit *test)
 	KUNIT_EXPECT_MEMEQ(test, s->codes, expect_codes, sizeof(expect_codes));
 
 	/* everything that was loaded, and only that */
-	KUNIT_EXPECT_EQ(test, s->fw_len, (size_t)XMM626X_FW_SIZE);
+	KUNIT_EXPECT_EQ(test, s->psi_xor,
+			xmm626x_xor(f.image + xmm6260_layout.psi_offset,
+				    xmm6260_layout.psi_size));
+	KUNIT_EXPECT_EQ(test, s->fw_len, (size_t)xmm6260_layout.fw_size);
 	KUNIT_EXPECT_EQ(test, s->fw_crc,
 			crc32_le(0, f.image + XMM626X_FW_OFFSET,
-				 XMM626X_FW_SIZE));
+				 xmm6260_layout.fw_size));
 	KUNIT_EXPECT_EQ(test, s->nv_len, (size_t)XMM626X_NV_SIZE);
 	KUNIT_EXPECT_EQ(test, s->nv_crc, crc32_le(0, f.nv, XMM626X_NV_SIZE));
 
+	boot_fixture_free(&f);
+}
+
+static void xmm626x_test_boot_xmm6262(struct kunit *test)
+{
+	const struct xmm626x_layout *l = &xmm6262_layout;
+	struct boot_fixture f;
+	struct sim *s;
+	u8 chip = 0;
+	int ret;
+
+	boot_fixture_init(test, &f);
+	s = f.sim;
+	s->layout = l;
+	/* make the two possible PSI positions give different checksums */
+	f.image[0] ^= xmm626x_xor(f.image, 0xe000) ^
+		      xmm626x_xor(f.image + 0x1000, 0xe000) ^ 0x01;
+
+	ret = xmm626x_boot_run(&sim_ops, s, l, f.image,
+			       XMM626X_IMAGE_MIN_SIZE, f.nv, XMM626X_NV_SIZE,
+			       &chip);
+	KUNIT_EXPECT_EQ(test, ret, 0);
+	KUNIT_EXPECT_EQ(test, s->failures, 0U);
+	KUNIT_EXPECT_EQ(test, s->state, SIM_DONE);
+	/* the PSI comes from 4 KiB into the image, not from its start */
+	KUNIT_EXPECT_EQ(test, s->psi_xor,
+			xmm626x_xor(f.image + 0x1000, 0xe000));
+	KUNIT_EXPECT_NE(test, s->psi_xor, xmm626x_xor(f.image, 0xe000));
+	/* the firmware stops where the SEC_START data begins */
+	KUNIT_EXPECT_EQ(test, s->fw_len, (size_t)0x9d7800);
+	KUNIT_EXPECT_EQ(test, XMM626X_FW_OFFSET + l->fw_size,
+			(u32)XMM626X_SEC_OFFSET);
+	KUNIT_EXPECT_EQ(test, s->fw_crc,
+			crc32_le(0, f.image + XMM626X_FW_OFFSET, 0x9d7800));
+	KUNIT_EXPECT_EQ(test, s->nv_len, (size_t)XMM626X_NV_SIZE);
+
+	boot_fixture_free(&f);
+}
+
+static void xmm626x_test_boot_layout_args(struct kunit *test)
+{
+	static const struct xmm626x_layout bad[] = {
+		/* PSI runs into the EBL */
+		{ .psi_offset = 0x1000, .psi_size = 0xf000, .fw_size = 0x100 },
+		/* PSI longer than the 16-bit length in its header */
+		{ .psi_offset = 0, .psi_size = 0x10000, .fw_size = 0x100 },
+		/* more firmware than the whitelist lets through */
+		{ .psi_offset = 0, .psi_size = 0xf000, .fw_size = 0x9d8001 },
+	};
+	struct boot_fixture f;
+	unsigned int i;
+	u8 chip;
+
+	boot_fixture_init(test, &f);
+	for (i = 0; i < ARRAY_SIZE(bad); i++)
+		KUNIT_EXPECT_EQ(test,
+				xmm626x_boot_run(&sim_ops, f.sim, &bad[i],
+						 f.image,
+						 XMM626X_IMAGE_MIN_SIZE, f.nv,
+						 XMM626X_NV_SIZE, &chip),
+				-EINVAL);
+	/* nothing reached the modem */
+	KUNIT_EXPECT_EQ(test, f.sim->state, SIM_HELLO);
+	KUNIT_EXPECT_EQ(test, f.sim->in_have, (size_t)0);
 	boot_fixture_free(&f);
 }
 
@@ -863,11 +935,11 @@ static void xmm626x_test_boot_args(struct kunit *test)
 	int ret;
 
 	boot_fixture_init(test, &f);
-	ret = xmm626x_boot_run(&sim_ops, f.sim, f.image,
+	ret = xmm626x_boot_run(&sim_ops, f.sim, f.sim->layout, f.image,
 			       XMM626X_IMAGE_MIN_SIZE - 1, f.nv,
 			       XMM626X_NV_SIZE, &chip);
 	KUNIT_EXPECT_EQ(test, ret, -EINVAL);
-	ret = xmm626x_boot_run(&sim_ops, f.sim, f.image,
+	ret = xmm626x_boot_run(&sim_ops, f.sim, f.sim->layout, f.image,
 			       XMM626X_IMAGE_MIN_SIZE, f.nv,
 			       XMM626X_NV_SIZE - 1, &chip);
 	KUNIT_EXPECT_EQ(test, ret, -EINVAL);
@@ -886,7 +958,7 @@ static void xmm626x_test_boot_silent(struct kunit *test)
 	boot_fixture_init(test, &f);
 	/* a boot ROM that never answers */
 	f.sim->ignore_hellos = 1000;
-	ret = xmm626x_boot_run(&sim_ops, f.sim, f.image,
+	ret = xmm626x_boot_run(&sim_ops, f.sim, f.sim->layout, f.image,
 			       XMM626X_IMAGE_MIN_SIZE, f.nv,
 			       XMM626X_NV_SIZE, &chip);
 	KUNIT_EXPECT_EQ(test, ret, -ETIMEDOUT);
@@ -905,7 +977,7 @@ static void xmm626x_test_boot_deaf(struct kunit *test)
 	boot_fixture_init(test, &f);
 	/* a boot ROM whose endpoint never takes the hello */
 	f.sim->refuse_hellos = 1000;
-	ret = xmm626x_boot_run(&sim_ops, f.sim, f.image,
+	ret = xmm626x_boot_run(&sim_ops, f.sim, f.sim->layout, f.image,
 			       XMM626X_IMAGE_MIN_SIZE, f.nv,
 			       XMM626X_NV_SIZE, &chip);
 	KUNIT_EXPECT_EQ(test, ret, -ETIMEDOUT);
@@ -1064,6 +1136,8 @@ static struct kunit_case samsung_modem_cases[] = {
 	KUNIT_CASE(xmm626x_test_whitelist),
 	KUNIT_CASE(xmm626x_test_cmd_layout),
 	KUNIT_CASE(xmm626x_test_boot),
+	KUNIT_CASE(xmm626x_test_boot_xmm6262),
+	KUNIT_CASE(xmm626x_test_boot_layout_args),
 	KUNIT_CASE(xmm626x_test_boot_args),
 	KUNIT_CASE(xmm626x_test_boot_silent),
 	KUNIT_CASE(xmm626x_test_boot_deaf),

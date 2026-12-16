@@ -10,13 +10,15 @@
 
 #include <linux/types.h>
 
-/* Layout of the Samsung modem image (the MODEM partition) */
-#define XMM626X_PSI_OFFSET		0x0
-#define XMM626X_PSI_SIZE		0xf000
+/*
+ * Layout of the Samsung modem image (the MODEM partition). Where the PSI
+ * starts and how much firmware follows depends on the chip; see
+ * struct xmm626x_layout.
+ */
 #define XMM626X_EBL_OFFSET		0xf000
 #define XMM626X_EBL_SIZE		0x19000
 #define XMM626X_FW_OFFSET		0x28000
-#define XMM626X_FW_SIZE			0x9d8000
+#define XMM626X_FW_MAX_SIZE		0x9d8000
 #define XMM626X_SEC_OFFSET		0x9ff800
 #define XMM626X_SEC_SIZE		0x800
 #define XMM626X_IMAGE_MIN_SIZE		0xa00000
@@ -63,7 +65,24 @@ int xmm626x_cmd_fixed_size(u16 code);
 int xmm626x_cmd_build(struct xmm626x_boot_state *st, u16 code,
 		      const u8 *data, size_t len, u8 *out, size_t out_len);
 
+/**
+ * struct xmm626x_layout - chip-specific part of the modem image layout
+ * @psi_offset: offset of the PSI in the image
+ * @psi_size: length of the PSI
+ * @fw_size: length of the firmware at XMM626X_FW_OFFSET, at most
+ *           XMM626X_FW_MAX_SIZE
+ */
+struct xmm626x_layout {
+	u32 psi_offset;
+	u32 psi_size;
+	u32 fw_size;
+};
+
+extern const struct xmm626x_layout xmm6260_layout;
+extern const struct xmm626x_layout xmm6262_layout;
+
 int xmm626x_boot_run(const struct xmm626x_boot_ops *ops, void *ctx,
+		     const struct xmm626x_layout *layout,
 		     const u8 *image, size_t image_len,
 		     const u8 *nv, size_t nv_len, u8 *chip_id);
 

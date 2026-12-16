@@ -156,6 +156,7 @@ struct xmm626x_link {
 struct xmm626x {
 	struct device *dev;
 	const char *fw_name;
+	const struct xmm626x_layout *layout;
 
 	struct gpio_desc *cp_on;
 	struct gpio_desc *reset;
@@ -1394,7 +1395,8 @@ static int xmm626x_boot(struct xmm626x *mdm)
 		goto out_off;
 	}
 
-	ret = xmm626x_boot_run(&xmm626x_rom_ops, rom, fw->data, fw->size,
+	ret = xmm626x_boot_run(&xmm626x_rom_ops, rom, mdm->layout,
+			       fw->data, fw->size,
 			       mdm->nv, mdm->nv_have, &chip_id);
 	kref_put(&rom->ref, xmm626x_rom_release);
 	if (ret) {
@@ -1549,6 +1551,10 @@ static int xmm626x_probe(struct platform_device *pdev)
 	init_completion(&mdm->rom_ready);
 	init_completion(&mdm->main_ready);
 
+	mdm->layout = device_get_match_data(dev);
+	if (!mdm->layout)
+		return -ENODEV;
+
 	ret = device_property_read_string(dev, "firmware-name", &mdm->fw_name);
 	if (ret)
 		return dev_err_probe(dev, ret, "no firmware-name\n");
@@ -1641,7 +1647,8 @@ static void xmm626x_remove(struct platform_device *pdev)
 }
 
 static const struct of_device_id xmm626x_of_match[] = {
-	{ .compatible = "intel,xmm6260" },
+	{ .compatible = "intel,xmm6260", .data = &xmm6260_layout },
+	{ .compatible = "intel,xmm6262", .data = &xmm6262_layout },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, xmm626x_of_match);
