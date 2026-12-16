@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Samsung's Exynos4412 based T0 3G (GT-N7100) board device tree source
+ *
+ * The GT-N7100 is the GT-N710x with the Intel XMM6262 3G modem on HSIC;
+ * the GT-N7105 has an LTE modem wired differently and keeps using
+ * exynos4412-n710x.dtb.
+ */
+
+#include "exynos4412-n710x.dts"
+
+/ {
+	model = "Samsung Galaxy Note 2 (GT-N7100) based on Exynos4412";
+
+	modem {
+		compatible = "intel,xmm6262";
+		firmware-name = "samsung/t03g/modem.bin";
+		power-gpios = <&gpl2 5 GPIO_ACTIVE_HIGH>;		/* CP_ON */
+		reset-gpios = <&gpx3 2 GPIO_ACTIVE_LOW>;		/* CP_RST */
+		reset-request-gpios = <&gpm3 3 GPIO_ACTIVE_LOW>;	/* CP_REQ_RESET */
+		host-active-gpios = <&gpf1 6 GPIO_ACTIVE_HIGH>;		/* PDA_ACTIVE */
+		link-active-gpios = <&gpf1 1 GPIO_ACTIVE_HIGH>;		/* ACTIVE_STATE */
+		modem-wakeup-gpios = <&gpx1 0 GPIO_ACTIVE_HIGH>;	/* IPC_SLAVE_WAKEUP */
+		modem-active-gpios = <&gpx1 6 GPIO_ACTIVE_HIGH>;	/* PHONE_ACTIVE */
+		crash-dump-gpios = <&gpx1 2 GPIO_ACTIVE_HIGH>;		/* CP_DUMP_INT */
+		host-wakeup-gpios = <&gpx1 1 GPIO_ACTIVE_HIGH>;		/* IPC_HOST_WAKEUP */
+	};
+};
+
+&ehci {
+	/* the modem sits on one of the HSIC ports */
+	status = "okay";
+};
