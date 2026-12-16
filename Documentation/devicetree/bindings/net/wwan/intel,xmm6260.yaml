@@ -4,21 +4,24 @@
 $id: http://devicetree.org/schemas/net/wwan/intel,xmm6260.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Intel XMM6260 modem on an HSIC link
+title: Intel XMM6260 and XMM6262 modems on an HSIC link
 
 maintainers:
   - Wilson Ying <wilson@exynos-theseus.org>
 
 description:
-  The XMM6260 is a 3G modem connected to the application processor over
-  HSIC USB, with sideband GPIO lines for power, reset, link state and
-  wakeup. It has no storage for its firmware; the host loads the
-  firmware and the NV data through the modem's boot ROM on every
-  power-up.
+  The XMM6260 and XMM6262 are 3G modems connected to the application
+  processor over HSIC USB, with sideband GPIO lines for power, reset, link
+  state and wakeup. They have no storage for their firmware; the host loads
+  the firmware and the NV data through the modem's boot ROM on every
+  power-up. The two differ in where the first loader sits in the modem
+  image.
 
 properties:
   compatible:
-    const: intel,xmm6260
+    enum:
+      - intel,xmm6260
+      - intel,xmm6262
 
   firmware-name:
     maxItems: 1
