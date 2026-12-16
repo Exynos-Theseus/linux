@@ -22,6 +22,17 @@
 	};
 };
 
+&mshc_0 {
+	/*
+	 * Internal eMMC (Samsung moviNAND; VTU00M on many
+	 * 16 GB units). Never send erase/trim/discard/sanitize, whatever the
+	 * CID says. The only erase-class commands this card ever gets are the
+	 * CMD62 vendor-mode writes of the VTU00M 0xf1 firmware patch
+	 * (drivers/mmc/core).
+	 */
+	theseus,no-erase;
+};
+
 &sound {
 	fm-sel-gpios = <&gpl0 3 GPIO_ACTIVE_HIGH>;
 };
