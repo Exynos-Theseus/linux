@@ -162,7 +162,9 @@ static void abov_tk_power_off(void *data)
 {
 	struct abov_tk *tk = data;
 
-	regulator_disable(tk->vdd);
+	/* a failed resume left it off already */
+	if (tk->powered)
+		regulator_disable(tk->vdd);
 }
 
 static int abov_tk_probe(struct i2c_client *client)
@@ -207,12 +209,11 @@ static int abov_tk_probe(struct i2c_client *client)
 	ret = abov_tk_power_on(tk);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to power up\n");
+	tk->powered = true;
 
 	ret = devm_add_action_or_reset(dev, abov_tk_power_off, tk);
 	if (ret)
 		return ret;
-
-	tk->powered = true;
 
 	ret = abov_tk_read(tk, ABOV_REG_FW_VERSION, &version);
 	if (ret)
@@ -271,6 +272,12 @@ static int abov_tk_suspend(struct device *dev)
 	struct abov_tk *tk = dev_get_drvdata(dev);
 	unsigned int i;
 
+	/* after a failed resume the IRQ is disabled and the supply off */
+	scoped_guard(mutex, &tk->lock) {
+		if (!tk->powered)
+			return 0;
+	}
+
 	disable_irq(tk->client->irq);
 
 	scoped_guard(mutex, &tk->lock) {
@@ -291,9 +298,15 @@ static int abov_tk_resume(struct device *dev)
 	int ret;
 
 	scoped_guard(mutex, &tk->lock) {
+		/*
+		 * Keep the IRQ disabled and the keys off, but do not fail the
+		 * system resume: the next resume tries again.
+		 */
 		ret = abov_tk_power_on(tk);
-		if (ret)
-			return ret;
+		if (ret) {
+			dev_err(dev, "failed to power on: %d\n", ret);
+			return 0;
+		}
 
 		tk->powered = true;
 		if (tk->led_on) {
