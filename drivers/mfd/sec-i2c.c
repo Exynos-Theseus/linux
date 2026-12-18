@@ -56,6 +56,19 @@ static bool s2mps11_volatile(struct device *dev, unsigned int reg)
 	}
 }
 
+static bool s2mps16_volatile(struct device *dev, unsigned int reg)
+{
+	switch (reg) {
+	case S2MPS16_REG_INT1M:
+	case S2MPS16_REG_INT2M:
+	case S2MPS16_REG_INT3M:
+	case S2MPS16_REG_INT4M:
+		return false;
+	default:
+		return true;
+	}
+}
+
 static bool s2mpu02_volatile(struct device *dev, unsigned int reg)
 {
 	switch (reg) {
@@ -130,7 +143,7 @@ static const struct regmap_config s2mps16_regmap_config = {
 	.val_bits = 8,
 
 	.max_register = S2MPS16_REG_VTH_OFFSET,
-	.volatile_reg = s2mps11_volatile,
+	.volatile_reg = s2mps16_volatile,
 	.cache_type = REGCACHE_FLAT,
 };
 

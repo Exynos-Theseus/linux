@@ -13,6 +13,7 @@
 #include <linux/mfd/samsung/s2mpg10.h>
 #include <linux/mfd/samsung/s2mps11.h>
 #include <linux/mfd/samsung/s2mps14.h>
+#include <linux/mfd/samsung/s2mps16.h>
 #include <linux/mfd/samsung/s2mpu02.h>
 #include <linux/mfd/samsung/s2mpu05.h>
 #include <linux/mfd/samsung/s5m8767.h>
@@ -261,9 +262,9 @@ static const struct regmap_irq_chip s2mps16_irq_chip = {
 	.irqs = s2mps16_irqs,
 	.num_irqs = ARRAY_SIZE(s2mps16_irqs),
 	.num_regs = 4,
-	.status_base = S2MPS14_REG_INT1,
-	.mask_base = S2MPS11_REG_INT1M,
-	.ack_base = S2MPS11_REG_INT1,
+	.status_base = S2MPS16_REG_INT1,
+	.mask_base = S2MPS16_REG_INT1M,
+	.ack_base = S2MPS16_REG_INT1,
 };
 
 static const struct regmap_irq_chip s2mpu02_irq_chip = {
