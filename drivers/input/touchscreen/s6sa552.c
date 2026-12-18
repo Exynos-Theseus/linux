@@ -79,6 +79,7 @@ struct s6sa552 {
 	struct touchscreen_properties prop;
 	struct regulator *vdd;
 	struct regulator *avdd;
+	bool running;		/* powered, sensing, IRQ enabled */
 };
 
 static int s6sa552_command(struct s6sa552 *ts, u8 cmd)
@@ -326,6 +327,7 @@ static int s6sa552_start(struct s6sa552 *ts)
 		goto err_power_off;
 
 	enable_irq(ts->client->irq);
+	ts->running = true;
 
 	return 0;
 
@@ -334,11 +336,21 @@ err_power_off:
 	return ret;
 }
 
+/*
+ * A failed start leaves the controller off and the IRQ disabled while the
+ * input device stays open, so only undo what a successful start did: a
+ * second disable_irq() would leave the IRQ off after the next start, and
+ * the supplies would be disabled once too often.
+ */
 static void s6sa552_stop(struct s6sa552 *ts)
 {
+	if (!ts->running)
+		return;
+
 	disable_irq(ts->client->irq);
 	s6sa552_regulators_off(ts);
 	s6sa552_release_all(ts);
+	ts->running = false;
 }
 
 static int s6sa552_input_open(struct input_dev *input)
@@ -493,8 +505,12 @@ static int s6sa552_resume(struct device *dev)
 
 	guard(mutex)(&ts->input->mutex);
 
-	if (input_device_enabled(ts->input))
-		return s6sa552_start(ts);
+	/*
+	 * A controller that does not start must not fail the system resume;
+	 * the next resume tries again.
+	 */
+	if (input_device_enabled(ts->input) && !ts->running)
+		s6sa552_start(ts);
 
 	return 0;
 }
