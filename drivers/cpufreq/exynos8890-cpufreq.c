@@ -559,7 +559,7 @@ static int exynos8890_target_index(struct cpufreq_policy *policy,
 {
 	struct exynos8890_cluster *cl = policy->driver_data;
 	unsigned long new_khz = policy->freq_table[index].frequency;
-	unsigned long old_khz = policy->cur;
+	unsigned long old_khz;
 	struct dev_pm_opp *opp;
 	u32 uv;
 	int ret;
@@ -574,6 +574,15 @@ static int exynos8890_target_index(struct cpufreq_policy *policy,
 
 	if (cl->failed && new_khz > cl->boot_khz)
 		return -EIO;
+
+	/*
+	 * Order the steps by the rate the cluster really runs at. After a
+	 * failed transition policy->cur still holds the old rate while the
+	 * clock may already be at the new one, with the voltage lowered for
+	 * it; going by policy->cur could then raise the rate before the
+	 * voltage.
+	 */
+	old_khz = clk_get_rate(cl->clk) / 1000;
 
 	if (new_khz > old_khz) {
 		ret = exynos8890_set_voltage(cl, uv);
