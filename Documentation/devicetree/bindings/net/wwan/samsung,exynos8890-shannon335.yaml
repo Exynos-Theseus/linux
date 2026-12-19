@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/net/wwan/samsung,exynos8890-shannon335.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung Shannon 335 modem in the Exynos 8890
+
+maintainers:
+  - Wilson Ying <wilson@exynos-theseus.org>
+
+description: |
+  The modem processor of the Exynos 8890 runs from a reserved area of the
+  main memory that holds the firmware, the NV data and the IPC area the
+  two sides talk through. A mailbox block with 64 shared registers
+  carries the interrupts both ways. The modem is powered and started
+  through the secure monitor; the power management unit is only written
+  before a reset of a modem that is already running.
+
+properties:
+  compatible:
+    const: samsung,exynos8890-shannon335
+
+  reg:
+    items:
+      - description: mailbox registers
+      - description: DRAM calibration data in the always-on SRAM, read only
+
+  reg-names:
+    items:
+      - const: mailbox
+      - const: cal
+
+  interrupts:
+    items:
+      - description: mailbox, modem to AP
+      - description: modem failure (CP_FAIL)
+      - description: modem watchdog (CP_WDT)
+
+  interrupt-names:
+    items:
+      - const: mailbox
+      - const: cp-fail
+      - const: cp-wdt
+
+  clocks:
+    minItems: 1
+    items:
+      - description: bus clock of the mailbox
+      - description: PMIC bus controller, gate of the AP
+      - description: batcher of the PMIC bus, gate of the AP
+      - description: bus bridge of the batcher, gate of the AP
+      - description: PMIC bus controller, gate of the modem
+      - description: batcher of the PMIC bus, gate of the modem
+      - description: bus bridge of the batcher, gate of the modem
+
+  clock-names:
+    minItems: 1
+    items:
+      - const: pclk
+      - const: hsi2c
+      - const: hsi2c-batcher
+      - const: hsi2c-batcher-apb
+      - const: cp-hsi2c
+      - const: cp-hsi2c-batcher
+      - const: cp-hsi2c-batcher-apb
+
+  memory-region:
+    maxItems: 1
+    description:
+      The 136 MiB shared with the modem; the last 8 MiB are the IPC area.
+
+  firmware-name:
+    maxItems: 1
+    description: Name of the modem image (modem.bin of the phone).
+
+  samsung,pmu-syscon:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: The power management unit.
+
+  samsung,board-rev:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 255
+    description: Hardware revision of the board, passed to the modem.
+
+  samsung,dual-sim:
+    type: boolean
+    description: The board has two SIM slots.
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - interrupts
+  - interrupt-names
+  - clocks
+  - clock-names
+  - memory-region
+  - samsung,pmu-syscon
+  - samsung,board-rev
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/samsung,exynos8890-cmu.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    modem@10540000 {
+        compatible = "samsung,exynos8890-shannon335";
+        reg = <0x10540000 0x180>, <0x020c7800 0x800>;
+        reg-names = "mailbox", "cal";
+        interrupts = <GIC_SPI 338 IRQ_TYPE_LEVEL_HIGH>,
+                     <GIC_SPI 21 IRQ_TYPE_LEVEL_HIGH>,
+                     <GIC_SPI 96 IRQ_TYPE_LEVEL_HIGH>;
+        interrupt-names = "mailbox", "cp-fail", "cp-wdt";
+        clocks = <&cmu_ccore CLK_GOUT_CCORE_PCLK_MAILBOX>;
+        clock-names = "pclk";
+        memory-region = <&modem_mem>;
+        firmware-name = "samsung/hero2lte/modem.bin";
+        samsung,pmu-syscon = <&pmu_system_controller>;
+        samsung,board-rev = <9>;
+        samsung,dual-sim;
+    };
