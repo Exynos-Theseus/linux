@@ -159,7 +159,7 @@
 		};
 
 		/* shared with the modem (CP) */
-		modem@f0000000 {
+		modem_mem: modem@f0000000 {
 			reg = <0x0 0xf0000000 0x8800000>;
 			no-map;
 		};
@@ -1296,4 +1296,25 @@
 &serial_4 {
 	/* multiplexed over the MUIC onto the USB connector */
 	status = "okay";
+};
+
+&soc {
+	/* Shannon 335 modem; exynos8890-hero2lte-modem.dts enables it */
+	modem: modem@10540000 {
+		compatible = "samsung,exynos8890-shannon335";
+		reg = <0x10540000 0x180>, <0x020c7800 0x800>;
+		reg-names = "mailbox", "cal";
+		interrupts = <GIC_SPI 338 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 21 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 96 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "mailbox", "cp-fail", "cp-wdt";
+		clocks = <&cmu_ccore CLK_GOUT_CCORE_PCLK_MAILBOX>;
+		clock-names = "pclk";
+		memory-region = <&modem_mem>;
+		firmware-name = "samsung/hero2lte/modem.bin";
+		samsung,pmu-syscon = <&pmu_system_controller>;
+		samsung,board-rev = <9>;
+		samsung,dual-sim;
+		status = "disabled";
+	};
 };

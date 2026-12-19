@@ -15,6 +15,7 @@ dtb-$(CONFIG_ARCH_EXYNOS) += \
 	exynos8890-hero2lte.dtb		\
 	exynos8890-hero2lte-gpu.dtb		\
 	exynos8890-hero2lte-mngs.dtb		\
+	exynos8890-hero2lte-modem.dtb		\
 	exynos8890-hero2lte-wifi.dtb		\
 	exynos8890-herolte.dtb		\
 	exynos8895-dreamlte.dtb		\

@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Samsung Galaxy S7 edge (SM-G935F): the Wi-Fi variant with the modem
+ * enabled.
+ *
+ * Copyright (C) 2026 Wilson Ying <wilson@exynos-theseus.org>
+ */
+
+#include "exynos8890-hero2lte-wifi.dts"
+
+/*
+ * The modem drives the PMIC bus by itself. Both sides go through their
+ * batcher, which takes the hardware semaphore of the controller for each
+ * transfer.
+ */
+&hsi2c_15 {
+	reg = <0x10550000 0x2000>;
+	interrupts = <GIC_SPI 340 IRQ_TYPE_LEVEL_HIGH>,
+		     <GIC_SPI 341 IRQ_TYPE_LEVEL_HIGH>;
+	clocks = <&cmu_ccore CLK_GOUT_CCORE_PCLK_HSI2C>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_HSI2C_BAT_AP>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_APBASYNC_BAT_AP>;
+	clock-names = "hsi2c", "batcher", "batcher-apb";
+	clock-frequency = <3000000>;
+	samsung,hsi2c-batcher;
+};
+
+&modem {
+	clocks = <&cmu_ccore CLK_GOUT_CCORE_PCLK_MAILBOX>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_HSI2C>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_HSI2C_BAT_AP>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_APBASYNC_BAT_AP>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_HSI2C_CP>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_HSI2C_BAT_CP>,
+		 <&cmu_ccore CLK_GOUT_CCORE_PCLK_APBASYNC_BAT_CP>;
+	clock-names = "pclk", "hsi2c", "hsi2c-batcher", "hsi2c-batcher-apb",
+		      "cp-hsi2c", "cp-hsi2c-batcher", "cp-hsi2c-batcher-apb";
+	status = "okay";
+};
