@@ -18,6 +18,7 @@
 #include <linux/clk.h>
 #include <linux/slab.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/of.h>
 #include <linux/spinlock.h>
 
@@ -59,11 +60,29 @@
 #define HSI2C_TIMING_SLA	0x6C
 #define HSI2C_ADDR		0x70
 
+/*
+ * Batcher: a sequencer in front of a controller that two masters share, the
+ * application processor and the modem of the Exynos 8890 for the PMIC bus.
+ * Each side has one. It is given a list of register writes; it takes the
+ * hardware semaphore of the controller, replays the list, waits for the
+ * transfer, releases the semaphore and raises its own interrupt.
+ */
+#define HSI2C_SM_RELEASE	0x200
+#define HSI2C_BATCHER_CON	0x500
+#define HSI2C_BATCHER_STATE	0x504
+#define HSI2C_BATCHER_INT_EN	0x508
+#define HSI2C_BATCHER_FIFO_STATUS	0x50C
+#define HSI2C_BATCHER_INT_STATUS	0x510
+#define HSI2C_BATCHER_OPCODE	0x600
+#define HSI2C_BATCHER_PAYLOAD	0x1000
+
 /* I2C_CTL Register bits */
 #define HSI2C_FUNC_MODE_I2C			(1u << 0)
 #define HSI2C_MASTER				(1u << 3)
 #define HSI2C_RXCHON				(1u << 6)
 #define HSI2C_TXCHON				(1u << 7)
+#define HSI2C_EXT_MSB				(1u << 29)
+#define HSI2C_EXT_ADDR				(1u << 30)
 #define HSI2C_SW_RST				(1u << 31)
 
 /* I2C_FIFO_CTL Register bits */
@@ -113,6 +132,10 @@
 #define HSI2C_AUTO_MODE				(1u << 31)
 #define HSI2C_10BIT_ADDR_MODE			(1u << 30)
 #define HSI2C_HS_MODE				(1u << 29)
+#define HSI2C_FILTER_EN_SCL			(1u << 28)
+#define HSI2C_FILTER_EN_SDA			(1u << 27)
+#define HSI2C_FTL_CYCLE_SCL(x)			((x) << 16)
+#define HSI2C_FTL_CYCLE_SDA(x)			((x) << 13)
 
 /* I2C_AUTO_CONF Register bits */
 #define HSI2C_READ_WRITE			(1u << 16)
@@ -162,7 +185,49 @@
 #define HSI2C_MASTER_ID(x)			((x & 0xff) << 24)
 #define MASTER_ID(x)				((x & 0x7) + 0x08)
 
+/* SM_RELEASE register bits */
+#define HSI2C_SM_RELEASE_AP			(1u << 0)
+
+/* BATCHER_CON register bits */
+#define HSI2C_BATCHER_ENABLE			(1u << 0)
+#define HSI2C_BATCHER_DEDICATE			(1u << 1)
+#define HSI2C_BATCHER_START			(1u << 4)
+#define HSI2C_BATCHER_RESET			(1u << 31)
+
+/* BATCHER_STATE register bits: two flags, then one bit for each state */
+#define HSI2C_BATCHER_OP_COMPLETE		(1u << 0)
+#define HSI2C_BATCHER_UNEXPECTED_INTR		(1u << 1)
+#define HSI2C_BATCHER_ST_GET_SEMAPHORE		(1u << 5)
+/* from the first write of the list to the last one: the semaphore is ours */
+#define HSI2C_BATCHER_ST_OWNER			GENMASK(13, 6)
+
+/* BATCHER_INT_EN register bits */
+#define HSI2C_BATCHER_INT_ENABLE		(1u << 0)
+
+/*
+ * The list is one opcode, the offset of a controller register, and one
+ * payload word, the value for it, for each write. Four opcodes share a word;
+ * 0xff ends the list. A read of RX_DATA puts the byte in the payload word.
+ */
+#define HSI2C_BATCHER_OPCODE_END		0xff
+#define HSI2C_BATCHER_OPCODE_NONE		0xffffffff
+#define HSI2C_BATCHER_RX_MARK			0x77
+#define HSI2C_BATCHER_SLOTS			25
+/* the set-up of a transfer and the end of the list take 16 of them */
+#define HSI2C_BATCHER_MAX_WRITE			9
+#define HSI2C_BATCHER_MAX_READ			8
+#define HSI2C_BATCHER_TRAILING_COUNT		0x2ff
+#define HSI2C_BATCHER_TX_TRIGGER		8
+
+/*
+ * The only timings there are for the batcher: 3 MHz in high speed mode and
+ * 400 kHz for the master code before it, from a clock of 66 MHz.
+ */
+#define HSI2C_BATCHER_OP_CLOCK			3000000
+#define HSI2C_BATCHER_CLKIN			66000000
+
 #define EXYNOS5_I2C_TIMEOUT (msecs_to_jiffies(100))
+#define EXYNOS5_BATCHER_TIMEOUT_MS		500
 
 enum i2c_type_exynos {
 	I2C_TYPE_EXYNOS5,
@@ -205,6 +270,18 @@ struct exynos5_i2c {
 
 	/* Version of HS-I2C Hardware */
 	const struct exynos_hsi2c_variant *variant;
+
+	/*
+	 * The controller is shared with another master: every transfer goes
+	 * through the batcher and nothing else touches the controller.
+	 */
+	bool			batcher;
+	bool			bat_done;	/* the list was run and collected */
+	unsigned int		bat_slot;	/* next free slot of the list */
+	u32			bat_opcodes;	/* opcode word being filled */
+	unsigned int		bat_rx_slot;	/* first slot with a read byte */
+	unsigned int		bat_rx_len;
+	u8			bat_rx[HSI2C_BATCHER_MAX_READ];
 };
 
 /**
@@ -873,6 +950,326 @@ static int exynos5_i2c_xfer_atomic(struct i2c_adapter *adap,
 	return ret;
 }
 
+/*
+ * What every list starts with. The values are the ones of the vendor kernel
+ * for this bus; the other master programs its own before each transfer too.
+ */
+static const struct {
+	u8 reg;
+	u32 val;
+} exynos5_i2c_batcher_setup[] = {
+	{ HSI2C_TIMING_HS1, 7 << 24 | 7 << 16 | 7 << 8 | 7 },
+	{ HSI2C_TIMING_HS2, 3 << 24 | 0xf << 16 | 7 << 8 | 1 },
+	{ HSI2C_TIMING_HS3, 8 },
+	{ HSI2C_TIMING_SLA, 3 },
+	{ HSI2C_TIMING_FS1, 38 << 24 | 38 << 16 | 38 << 8 },
+	{ HSI2C_TIMING_FS2, 19 << 24 | 0xf << 16 | 38 << 8 | 38 },
+	{ HSI2C_TIMING_FS3, 1 << 16 | 76 },
+	{ HSI2C_TRAILIG_CTL, HSI2C_BATCHER_TRAILING_COUNT },
+};
+
+#define HSI2C_BATCHER_CONF	(HSI2C_AUTO_MODE | HSI2C_HS_MODE | \
+				 HSI2C_FILTER_EN_SCL | HSI2C_FILTER_EN_SDA | \
+				 HSI2C_FTL_CYCLE_SCL(3) | \
+				 HSI2C_FTL_CYCLE_SDA(3) | 0xff)
+
+/* Append one register write to the list. */
+static void exynos5_i2c_batcher_put(struct exynos5_i2c *i2c, u8 opcode,
+				    u32 val)
+{
+	unsigned int slot = i2c->bat_slot;
+	unsigned int shift = slot % 4 * 8;
+
+	if (WARN_ON_ONCE(slot >= HSI2C_BATCHER_SLOTS))
+		return;
+	i2c->bat_slot++;
+
+	if (!shift)
+		i2c->bat_opcodes = HSI2C_BATCHER_OPCODE_NONE;
+	i2c->bat_opcodes &= ~(0xffu << shift);
+	i2c->bat_opcodes |= (u32)opcode << shift;
+
+	writel(i2c->bat_opcodes,
+	       i2c->regs + HSI2C_BATCHER_OPCODE + slot / 4 * 4);
+	writel(val, i2c->regs + HSI2C_BATCHER_PAYLOAD + slot * 4);
+}
+
+/*
+ * The batcher has finished, with or without success: take the result and
+ * acknowledge it. Runs in the interrupt handler, or in the caller with the
+ * interrupt disabled.
+ */
+static void exynos5_i2c_batcher_collect(struct exynos5_i2c *i2c)
+{
+	u32 state = readl(i2c->regs + HSI2C_BATCHER_STATE);
+	u32 int_status = readl(i2c->regs + HSI2C_BATCHER_INT_STATUS);
+	unsigned int i;
+
+	if (state & HSI2C_BATCHER_UNEXPECTED_INTR) {
+		/* the controller reported something the list did not expect */
+		i2c->state = -ENXIO;
+	} else if (!(state & HSI2C_BATCHER_OP_COMPLETE)) {
+		i2c->state = -EIO;
+	} else {
+		for (i = 0; i < i2c->bat_rx_len; i++)
+			i2c->bat_rx[i] = readl(i2c->regs +
+					       HSI2C_BATCHER_PAYLOAD +
+					       (i2c->bat_rx_slot + i) * 4);
+		i2c->state = 0;
+	}
+	i2c->bat_done = true;
+
+	writel(state | HSI2C_BATCHER_OP_COMPLETE,
+	       i2c->regs + HSI2C_BATCHER_STATE);
+	writel(int_status, i2c->regs + HSI2C_BATCHER_INT_STATUS);
+	writel(0, i2c->regs + HSI2C_BATCHER_CON);
+}
+
+static irqreturn_t exynos5_i2c_batcher_irq(int irqno, void *dev_id)
+{
+	struct exynos5_i2c *i2c = dev_id;
+
+	exynos5_i2c_batcher_collect(i2c);
+	complete(&i2c->msg_complete);
+
+	return IRQ_HANDLED;
+}
+
+/*
+ * The batcher stopped in the middle of its list, with the semaphore: the
+ * other master waits for as long as it stays there. As the vendor kernel
+ * does, reset the batcher and the controller, which the semaphore still
+ * keeps the other master away from, leave the controller as a finished list
+ * would, and only then hand the semaphore back.
+ */
+static void exynos5_i2c_batcher_recover(struct exynos5_i2c *i2c)
+{
+	unsigned int i;
+	u32 val;
+
+	writel(HSI2C_BATCHER_RESET, i2c->regs + HSI2C_BATCHER_CON);
+	writel(0, i2c->regs + HSI2C_BATCHER_CON);
+	if (readl(i2c->regs + HSI2C_BATCHER_STATE) & HSI2C_BATCHER_OP_COMPLETE)
+		writel(HSI2C_BATCHER_OP_COMPLETE,
+		       i2c->regs + HSI2C_BATCHER_STATE);
+
+	val = readl(i2c->regs + HSI2C_CTL);
+	writel(val | HSI2C_SW_RST, i2c->regs + HSI2C_CTL);
+	val = readl(i2c->regs + HSI2C_CTL);
+	writel(val & ~HSI2C_SW_RST, i2c->regs + HSI2C_CTL);
+
+	for (i = 0; i < ARRAY_SIZE(exynos5_i2c_batcher_setup); i++)
+		writel(exynos5_i2c_batcher_setup[i].val,
+		       i2c->regs + exynos5_i2c_batcher_setup[i].reg);
+	writel(HSI2C_BATCHER_CONF, i2c->regs + HSI2C_CONF);
+	writel(0, i2c->regs + HSI2C_TIMEOUT);
+	writel(HSI2C_MASTER, i2c->regs + HSI2C_CTL);
+
+	writel(0, i2c->regs + HSI2C_BATCHER_CON);
+	writel(HSI2C_SM_RELEASE_AP, i2c->regs + HSI2C_SM_RELEASE);
+}
+
+/*
+ * No result in time, or none that makes sense. The semaphore is never taken
+ * by force: a list that still waits for it is taken back, so that it does
+ * not run later, behind the back of a caller that was told it failed.
+ */
+static int exynos5_i2c_batcher_stalled(struct exynos5_i2c *i2c, int err)
+{
+	u32 state = readl(i2c->regs + HSI2C_BATCHER_STATE);
+
+	dev_err(i2c->dev, "batcher %s: state %#x fifo %#x int %#x\n",
+		err == -ETIMEDOUT ? "timeout" : "error", state,
+		readl(i2c->regs + HSI2C_BATCHER_FIFO_STATUS),
+		readl(i2c->regs + HSI2C_BATCHER_INT_STATUS));
+
+	if (!(state & HSI2C_BATCHER_ST_OWNER)) {
+		if (state & HSI2C_BATCHER_ST_GET_SEMAPHORE)
+			dev_err(i2c->dev, "the other master keeps the bus\n");
+		writel(0, i2c->regs + HSI2C_BATCHER_CON);
+		/* it may have been granted between the read and the write */
+		udelay(100);
+		state = readl(i2c->regs + HSI2C_BATCHER_STATE);
+	}
+
+	if (state & HSI2C_BATCHER_ST_OWNER) {
+		dev_err(i2c->dev, "batcher stuck (state %#x), resetting it\n",
+			state);
+		exynos5_i2c_batcher_recover(i2c);
+	}
+
+	return err;
+}
+
+/*
+ * One transfer, which is one list: either the bytes of @wr, or, with @rd,
+ * a read that starts at the register in the one byte of @wr. The controller
+ * sends that byte itself, as the second byte of an extended address, so a
+ * register read is a single list and the other master cannot get between
+ * the register address and the data.
+ */
+static int exynos5_i2c_batcher_xfer_one(struct exynos5_i2c *i2c,
+					const struct i2c_msg *wr,
+					const struct i2c_msg *rd)
+{
+	unsigned int len = rd ? rd->len : wr->len;
+	u32 conf = HSI2C_BATCHER_CONF;
+	u32 ctl = HSI2C_MASTER;
+	u32 auto_conf = HSI2C_MASTER_RUN | HSI2C_STOP_AFTER_TRANS | len;
+	u32 addr, int_en, state;
+	unsigned int i;
+
+	if (rd) {
+		conf |= HSI2C_10BIT_ADDR_MODE;
+		ctl |= HSI2C_RXCHON | HSI2C_EXT_ADDR;
+		if (wr->addr & 0x40)
+			ctl |= HSI2C_EXT_MSB;
+		addr = ((wr->addr & 0x3f) << 8 | wr->buf[0]) << 10;
+		auto_conf |= HSI2C_READ_WRITE;
+		int_en = HSI2C_INT_RX_ALMOSTFULL_EN;
+	} else {
+		ctl |= HSI2C_TXCHON;
+		addr = (wr->addr & 0x7f) << 10;
+		int_en = HSI2C_INT_TX_ALMOSTEMPTY_EN | HSI2C_INT_TRANS_DONE;
+	}
+
+	reinit_completion(&i2c->msg_complete);
+	i2c->bat_done = false;
+	i2c->bat_slot = 0;
+	i2c->bat_rx_len = 0;
+
+	/* idle, drop what an earlier list may have left, then enable */
+	writel(0, i2c->regs + HSI2C_BATCHER_CON);
+	state = readl(i2c->regs + HSI2C_BATCHER_STATE) &
+		(HSI2C_BATCHER_OP_COMPLETE | HSI2C_BATCHER_UNEXPECTED_INTR);
+	if (state)
+		writel(state, i2c->regs + HSI2C_BATCHER_STATE);
+	state = readl(i2c->regs + HSI2C_BATCHER_CON);
+	writel(state | HSI2C_BATCHER_ENABLE | HSI2C_BATCHER_DEDICATE,
+	       i2c->regs + HSI2C_BATCHER_CON);
+
+	for (i = 0; i < ARRAY_SIZE(exynos5_i2c_batcher_setup); i++)
+		exynos5_i2c_batcher_put(i2c, exynos5_i2c_batcher_setup[i].reg,
+					exynos5_i2c_batcher_setup[i].val);
+	exynos5_i2c_batcher_put(i2c, HSI2C_CONF, conf);
+	exynos5_i2c_batcher_put(i2c, HSI2C_TIMEOUT, 0);
+	exynos5_i2c_batcher_put(i2c, HSI2C_FIFO_CTL,
+				HSI2C_RXFIFO_EN | HSI2C_TXFIFO_EN |
+				HSI2C_TXFIFO_TRIGGER_LEVEL(HSI2C_BATCHER_TX_TRIGGER) |
+				HSI2C_RXFIFO_TRIGGER_LEVEL(len));
+	exynos5_i2c_batcher_put(i2c, HSI2C_CTL, ctl);
+	exynos5_i2c_batcher_put(i2c, HSI2C_ADDR, addr);
+	exynos5_i2c_batcher_put(i2c, HSI2C_AUTO_CONF, auto_conf);
+
+	writel(readl(i2c->regs + HSI2C_BATCHER_INT_STATUS),
+	       i2c->regs + HSI2C_BATCHER_INT_STATUS);
+	exynos5_i2c_batcher_put(i2c, HSI2C_INT_ENABLE, int_en);
+	if (!i2c->atomic)
+		enable_irq(i2c->irq);
+
+	if (rd) {
+		i2c->bat_rx_slot = i2c->bat_slot;
+		i2c->bat_rx_len = len;
+		for (i = 0; i < len; i++)
+			exynos5_i2c_batcher_put(i2c, HSI2C_RX_DATA,
+						HSI2C_BATCHER_RX_MARK);
+	} else {
+		for (i = 0; i < len; i++)
+			exynos5_i2c_batcher_put(i2c, HSI2C_TX_DATA,
+						wr->buf[i]);
+	}
+	exynos5_i2c_batcher_put(i2c, HSI2C_BATCHER_OPCODE_END, 0);
+
+	/* from here the batcher waits for the semaphore and runs the list */
+	writel(HSI2C_BATCHER_INT_ENABLE, i2c->regs + HSI2C_BATCHER_INT_EN);
+	state = readl(i2c->regs + HSI2C_BATCHER_CON);
+	writel(state | HSI2C_BATCHER_START, i2c->regs + HSI2C_BATCHER_CON);
+
+	if (i2c->atomic)
+		readl_poll_timeout_atomic(i2c->regs + HSI2C_BATCHER_STATE,
+					  state,
+					  state & (HSI2C_BATCHER_OP_COMPLETE |
+						   HSI2C_BATCHER_UNEXPECTED_INTR),
+					  10,
+					  EXYNOS5_BATCHER_TIMEOUT_MS * USEC_PER_MSEC);
+	else
+		wait_for_completion_timeout(&i2c->msg_complete,
+					    msecs_to_jiffies(EXYNOS5_BATCHER_TIMEOUT_MS));
+
+	writel(0, i2c->regs + HSI2C_BATCHER_INT_EN);
+	if (!i2c->atomic)
+		disable_irq(i2c->irq);
+
+	/* no interrupt in atomic mode, and one may have been lost */
+	if (!i2c->bat_done) {
+		state = readl(i2c->regs + HSI2C_BATCHER_STATE);
+		if (state & (HSI2C_BATCHER_OP_COMPLETE |
+			     HSI2C_BATCHER_UNEXPECTED_INTR))
+			exynos5_i2c_batcher_collect(i2c);
+	}
+	if (!i2c->bat_done)
+		return exynos5_i2c_batcher_stalled(i2c, -ETIMEDOUT);
+	/* an interrupt, but nothing that says how the list ended */
+	if (i2c->state == -EIO)
+		return exynos5_i2c_batcher_stalled(i2c, -EIO);
+
+	if (i2c->state) {
+		dev_warn_ratelimited(i2c->dev,
+				     "batcher: %s of %u at %#x failed: %d\n",
+				     rd ? "read" : "write", len, wr->addr,
+				     i2c->state);
+		return i2c->state;
+	}
+	if (rd)
+		memcpy(rd->buf, i2c->bat_rx, len);
+
+	return 0;
+}
+
+static int exynos5_i2c_batcher_xfer(struct i2c_adapter *adap,
+				    struct i2c_msg *msgs, int num)
+{
+	struct exynos5_i2c *i2c = adap->algo_data;
+	const struct i2c_msg *rd = NULL;
+	int ret;
+
+	/*
+	 * A list cannot be continued by a second one without letting the
+	 * other master in between, so only what fits in one is accepted: a
+	 * write, or a read of the register that a one byte write selects.
+	 */
+	if ((msgs[0].flags & ~I2C_M_DMA_SAFE) || msgs[0].addr > 0x7f)
+		return -EOPNOTSUPP;
+	if (num == 2) {
+		rd = &msgs[1];
+		if ((rd->flags & ~I2C_M_DMA_SAFE) != I2C_M_RD ||
+		    rd->addr != msgs[0].addr ||
+		    msgs[0].len != 1 || !rd->len ||
+		    rd->len > HSI2C_BATCHER_MAX_READ)
+			return -EOPNOTSUPP;
+	} else if (num != 1 || !msgs[0].len ||
+		   msgs[0].len > HSI2C_BATCHER_MAX_WRITE) {
+		return -EOPNOTSUPP;
+	}
+
+	ret = exynos5_i2c_batcher_xfer_one(i2c, &msgs[0], rd);
+
+	return ret ?: num;
+}
+
+static int exynos5_i2c_batcher_xfer_atomic(struct i2c_adapter *adap,
+					   struct i2c_msg *msgs, int num)
+{
+	struct exynos5_i2c *i2c = adap->algo_data;
+	int ret;
+
+	i2c->atomic = true;
+	ret = exynos5_i2c_batcher_xfer(adap, msgs, num);
+	i2c->atomic = false;
+
+	return ret;
+}
+
 static u32 exynos5_i2c_func(struct i2c_adapter *adap)
 {
 	return I2C_FUNC_I2C | (I2C_FUNC_SMBUS_EMUL & ~I2C_FUNC_SMBUS_QUICK);
@@ -883,6 +1280,83 @@ static const struct i2c_algorithm exynos5_i2c_algorithm = {
 	.xfer_atomic = exynos5_i2c_xfer_atomic,
 	.functionality = exynos5_i2c_func,
 };
+
+static const struct i2c_algorithm exynos5_i2c_batcher_algorithm = {
+	.xfer = exynos5_i2c_batcher_xfer,
+	.xfer_atomic = exynos5_i2c_batcher_xfer_atomic,
+	.functionality = exynos5_i2c_func,
+};
+
+static const struct i2c_adapter_quirks exynos5_i2c_batcher_quirks = {
+	.flags = I2C_AQ_COMB_WRITE_THEN_READ | I2C_AQ_NO_ZERO_LEN,
+	.max_comb_1st_msg_len = 1,
+	.max_comb_2nd_msg_len = HSI2C_BATCHER_MAX_READ,
+	.max_read_len = HSI2C_BATCHER_MAX_READ,
+	.max_write_len = HSI2C_BATCHER_MAX_WRITE,
+};
+
+/*
+ * With the batcher the controller itself is left alone here: no reset, no
+ * set-up and no interrupt of its own, which may all belong to a transfer of
+ * the other master. Each list carries the whole set-up.
+ */
+static int exynos5_i2c_batcher_probe(struct platform_device *pdev,
+				     struct exynos5_i2c *i2c)
+{
+	struct device *dev = &pdev->dev;
+	struct clk_bulk_data *clks;
+	struct resource *res;
+	int ret;
+
+	/*
+	 * The other master uses the controller without a way to ask for
+	 * its clocks: all of them stay on for as long as we are bound.
+	 */
+	ret = devm_clk_bulk_get_all_enabled(dev, &clks);
+	if (ret < 0)
+		return dev_err_probe(dev, ret, "cannot enable the clocks\n");
+
+	if (i2c->op_clock != HSI2C_BATCHER_OP_CLOCK ||
+	    clk_get_rate(i2c->clk) != HSI2C_BATCHER_CLKIN)
+		return dev_err_probe(dev, -EINVAL,
+				     "batcher: no timings for %u Hz from %lu Hz\n",
+				     i2c->op_clock, clk_get_rate(i2c->clk));
+
+	i2c->regs = devm_platform_get_and_ioremap_resource(pdev, 0, &res);
+	if (IS_ERR(i2c->regs))
+		return PTR_ERR(i2c->regs);
+	if (resource_size(res) <
+	    HSI2C_BATCHER_PAYLOAD + HSI2C_BATCHER_SLOTS * 4)
+		return dev_err_probe(dev, -EINVAL,
+				     "batcher registers not in reg\n");
+
+	init_completion(&i2c->msg_complete);
+
+	/* the second interrupt is the batcher's; the first is not requested */
+	i2c->irq = platform_get_irq(pdev, 1);
+	if (i2c->irq < 0)
+		return i2c->irq;
+	ret = devm_request_irq(dev, i2c->irq, exynos5_i2c_batcher_irq,
+			       IRQF_NO_SUSPEND | IRQF_NO_AUTOEN, dev_name(dev),
+			       i2c);
+	if (ret)
+		return dev_err_probe(dev, ret, "cannot request batcher IRQ\n");
+
+	i2c->adap.algo = &exynos5_i2c_batcher_algorithm;
+	i2c->adap.quirks = &exynos5_i2c_batcher_quirks;
+	i2c->adap.dev.of_node = dev->of_node;
+	i2c->adap.algo_data = i2c;
+	i2c->adap.dev.parent = dev;
+
+	platform_set_drvdata(pdev, i2c);
+
+	dev_info(dev, "batcher mode: state %#x, control %#x, interrupts %#x\n",
+		 readl(i2c->regs + HSI2C_BATCHER_STATE),
+		 readl(i2c->regs + HSI2C_BATCHER_CON),
+		 readl(i2c->regs + HSI2C_BATCHER_INT_STATUS));
+
+	return i2c_add_adapter(&i2c->adap);
+}
 
 static int exynos5_i2c_probe(struct platform_device *pdev)
 {
@@ -914,6 +1388,10 @@ static int exynos5_i2c_probe(struct platform_device *pdev)
 		return dev_err_probe(&pdev->dev, PTR_ERR(i2c->pclk),
 				     "cannot get pclk");
 	}
+
+	i2c->batcher = of_property_read_bool(np, "samsung,hsi2c-batcher");
+	if (i2c->batcher)
+		return exynos5_i2c_batcher_probe(pdev, i2c);
 
 	ret = clk_prepare_enable(i2c->pclk);
 	if (ret)
@@ -983,6 +1461,10 @@ static void exynos5_i2c_remove(struct platform_device *pdev)
 
 	i2c_del_adapter(&i2c->adap);
 
+	/* with the batcher the clocks are released with the device */
+	if (i2c->batcher)
+		return;
+
 	clk_unprepare(i2c->clk);
 	clk_unprepare(i2c->pclk);
 }
@@ -992,6 +1474,11 @@ static int exynos5_i2c_suspend_noirq(struct device *dev)
 	struct exynos5_i2c *i2c = dev_get_drvdata(dev);
 
 	i2c_mark_adapter_suspended(&i2c->adap);
+
+	/* the clocks stay on for the other master */
+	if (i2c->batcher)
+		return 0;
+
 	clk_unprepare(i2c->clk);
 	clk_unprepare(i2c->pclk);
 
@@ -1002,6 +1489,12 @@ static int exynos5_i2c_resume_noirq(struct device *dev)
 {
 	struct exynos5_i2c *i2c = dev_get_drvdata(dev);
 	int ret = 0;
+
+	/* nothing was lost: each list carries the set-up of the controller */
+	if (i2c->batcher) {
+		i2c_mark_adapter_resumed(&i2c->adap);
+		return 0;
+	}
 
 	ret = clk_prepare_enable(i2c->pclk);
 	if (ret)
