@@ -49,9 +49,14 @@ properties:
 
   reg:
     maxItems: 1
+    description:
+      With samsung,hsi2c-batcher it also covers the batcher, 0x2000 in all.
 
   interrupts:
-    maxItems: 1
+    minItems: 1
+    items:
+      - description: the controller
+      - description: the batcher
 
   clock-frequency:
     default: 100000
@@ -65,15 +70,28 @@ properties:
 
   clocks:
     minItems: 1
-    items:
-      - description: I2C operating clock
-      - description: Bus clock (APB)
+    maxItems: 3
 
   clock-names:
-    minItems: 1
-    items:
-      - const: hsi2c
-      - const: hsi2c_pclk
+    oneOf:
+      - minItems: 1
+        items:
+          - const: hsi2c
+          - const: hsi2c_pclk
+      - items:
+          - const: hsi2c
+          - const: batcher
+          - const: batcher-apb
+
+  samsung,hsi2c-batcher:
+    type: boolean
+    description:
+      The controller is shared with a second master, the modem of the SoC,
+      and each side reaches it through its batcher. A batcher takes the
+      hardware semaphore of the controller, replays a list of register
+      writes, releases the semaphore and raises its own interrupt. The
+      controller is then never accessed directly, its own interrupt is not
+      used, and the clocks of the controller and of the batcher stay on.
 
 required:
   - compatible
@@ -101,7 +119,44 @@ allOf:
       required:
         - clock-names
 
+  - if:
+      required:
+        - samsung,hsi2c-batcher
+
+    then:
+      properties:
+        interrupts:
+          minItems: 2
+
+        clocks:
+          minItems: 3
+
+        clock-names:
+          minItems: 3
+
+        clock-frequency:
+          const: 3000000
+
+      required:
+        - clock-names
+        - clock-frequency
+
     else:
+      properties:
+        interrupts:
+          maxItems: 1
+
+  - if:
+      not:
+        anyOf:
+          - properties:
+              compatible:
+                contains:
+                  const: samsung,exynosautov9-hsi2c
+          - required:
+              - samsung,hsi2c-batcher
+
+    then:
       properties:
         clocks:
           maxItems: 1
