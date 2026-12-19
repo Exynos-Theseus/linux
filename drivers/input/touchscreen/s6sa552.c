@@ -20,6 +20,7 @@
 #include <linux/input/mt.h>
 #include <linux/input/touchscreen.h>
 #include <linux/interrupt.h>
+#include <linux/jiffies.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -70,6 +71,13 @@
 #define S6SA552_BOOT_DELAY_MS		60
 #define S6SA552_BOOT_POLLS		101
 #define S6SA552_BOOT_POLL_MS		20
+/*
+ * Supplies off for at least this long before the next power up, and how often
+ * to try a start: an open right after a close sometimes found the controller
+ * not answering on the bus (-ENXIO) and touch stayed dead until a reboot.
+ */
+#define S6SA552_POWER_OFF_MS		100
+#define S6SA552_START_TRIES		3
 /* Bound for one interrupt; the line stays low while events are left */
 #define S6SA552_MAX_EVENTS_PER_IRQ	128
 
@@ -79,6 +87,7 @@ struct s6sa552 {
 	struct touchscreen_properties prop;
 	struct regulator *vdd;
 	struct regulator *avdd;
+	unsigned long off_jiffies;
 	bool running;		/* powered, sensing, IRQ enabled */
 };
 
@@ -124,7 +133,13 @@ static int s6sa552_read(struct s6sa552 *ts, u8 cmd, u8 *data, unsigned int len)
 
 static int s6sa552_regulators_on(struct s6sa552 *ts)
 {
+	unsigned long ready = ts->off_jiffies +
+			      msecs_to_jiffies(S6SA552_POWER_OFF_MS);
+	unsigned long now = jiffies;
 	int ret;
+
+	if (ts->off_jiffies && time_before(now, ready))
+		msleep(jiffies_to_msecs(ready - now) + 1);
 
 	ret = regulator_enable(ts->vdd);
 	if (ret)
@@ -145,6 +160,7 @@ static void s6sa552_regulators_off(struct s6sa552 *ts)
 {
 	regulator_disable(ts->vdd);
 	regulator_disable(ts->avdd);
+	ts->off_jiffies = jiffies;
 }
 
 /*
@@ -309,7 +325,7 @@ static irqreturn_t s6sa552_irq_handler(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
-static int s6sa552_start(struct s6sa552 *ts)
+static int s6sa552_try_start(struct s6sa552 *ts)
 {
 	int ret;
 
@@ -319,21 +335,36 @@ static int s6sa552_start(struct s6sa552 *ts)
 
 	ret = s6sa552_command_param(ts, S6SA552_CMD_SET_TOUCH_FUNCTION,
 				    S6SA552_TOUCH_FUNCTION_TOUCH);
+	if (!ret)
+		ret = s6sa552_command(ts, S6SA552_CMD_SENSE_ON);
 	if (ret)
-		goto err_power_off;
+		s6sa552_regulators_off(ts);
 
-	ret = s6sa552_command(ts, S6SA552_CMD_SENSE_ON);
-	if (ret)
-		goto err_power_off;
+	return ret;
+}
+
+static int s6sa552_start(struct s6sa552 *ts)
+{
+	struct device *dev = &ts->client->dev;
+	unsigned int try;
+	int ret;
+
+	for (try = 1; try <= S6SA552_START_TRIES; try++) {
+		ret = s6sa552_try_start(ts);
+		if (!ret)
+			break;
+		dev_warn(dev, "start %u of %u failed: %d\n", try,
+			 S6SA552_START_TRIES, ret);
+	}
+	if (ret) {
+		dev_err(dev, "the controller does not start: %d\n", ret);
+		return ret;
+	}
 
 	enable_irq(ts->client->irq);
 	ts->running = true;
 
 	return 0;
-
-err_power_off:
-	s6sa552_regulators_off(ts);
-	return ret;
 }
 
 /*
