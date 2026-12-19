@@ -16,6 +16,21 @@ config WWAN_SAMSUNG_XMM626X
 	  To compile this driver as a module, choose M here: the module
 	  will be called samsung_xmm626x.
 
+config WWAN_SAMSUNG_SHANNON
+	tristate "Samsung Shannon modem sharing memory with an Exynos SoC"
+	depends on ARCH_EXYNOS || COMPILE_TEST
+	depends on ARM64 && OF && MFD_SYSCON && HAVE_ARM_SMCCC
+	help
+	  Driver for the Samsung Shannon 335 modem inside the Exynos 8890
+	  (Galaxy S7 edge). It loads the modem firmware and the NV data
+	  into the shared memory, starts the modem through the secure
+	  monitor, and exposes the control and remote file system
+	  channels as WWAN ports of type SIPC and SIPC_RFS. Packet data
+	  goes through WWAN network links, one per PDP context.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called samsung_shannon.
+
 config WWAN_SAMSUNG_KUNIT_TEST
 	tristate "KUnit tests for the Samsung modem drivers" if !KUNIT_ALL_TESTS
 	depends on KUNIT && WWAN_SAMSUNG_XMM626X
@@ -29,5 +44,17 @@ config WWAN_SAMSUNG_KUNIT_TEST
 	  only the allowed commands and load addresses can be built, and
 	  run the whole boot sequence against a simulated boot ROM that
 	  checks every byte it receives.
+
+	  If unsure, say N.
+
+config WWAN_SAMSUNG_SHANNON_KUNIT_TEST
+	tristate "KUnit tests for the Samsung Shannon modem driver" if !KUNIT_ALL_TESTS
+	depends on KUNIT && WWAN_SAMSUNG_SHANNON
+	default KUNIT_ALL_TESTS
+	help
+	  Tests for the SIPC 5 framing, the shared buffer ring layout and
+	  rings, the firmware image table, the allow list of secure
+	  monitor calls and control register values, and the queues used
+	  during the boot handshake.
 
 	  If unsure, say N.
