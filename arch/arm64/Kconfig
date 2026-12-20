@@ -1445,6 +1445,14 @@ config SAMSUNG_MONGOOSE_M1_ERRATUM
 	  boot, and then applies to all CPUs. An M1 core can be brought up
 	  after boot only if another M1 core was online at the end of boot.
 
+	  Kernel page table isolation (KPTI) is enabled whenever a Mongoose
+	  M1 core is up. With it, a Mongoose M1 core can stop responding
+	  under load (an RCU stall on that CPU), even with this workaround;
+	  the cause is not known yet. Until it is, boot with "kpti=0" when
+	  the big cores are enabled. Note that this gives up the protection
+	  KPTI provides against Meltdown (CVE-2017-5754); whether the
+	  Mongoose M1 cores are affected by Meltdown is not documented.
+
 	  Say Y only for kernels that run on an Exynos 8890 with its big
 	  cores enabled; if unsure, say N.
 
