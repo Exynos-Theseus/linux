@@ -43,7 +43,6 @@
 #include <linux/mod_devicetable.h>
 #include <linux/mutex.h>
 #include <linux/netdevice.h>
-#include <linux/phy/phy.h>
 #include <linux/platform_device.h>
 #include <linux/pm_wakeup.h>
 #include <linux/property.h>
@@ -68,11 +67,6 @@
 #define XMM626X_ROM_FIFO		(XMM626X_CMD_BUF_LEN + XMM626X_ROM_CHUNK)
 #define XMM626X_RX_URBS			4
 #define XMM626X_RX_BUF			(16 * 1024)
-
-static bool host_rebind;
-module_param(host_rebind, bool, 0644);
-MODULE_PARM_DESC(host_rebind,
-		 "Restart the whole HSIC host controller instead of resetting the HSIC PHY");
 
 /* Interface pair number of each channel on the main device */
 #define XMM626X_PIPE_FMT		0
@@ -173,7 +167,6 @@ struct xmm626x {
 	u8 *nv;
 	size_t nv_have;
 
-	struct phy *hsic_phy;		/* optional, see xmm626x_host_start() */
 	struct device *host;		/* HSIC controller, see xmm626x_host_start() */
 
 	spinlock_t slock;		/* the fields below */
@@ -301,11 +294,6 @@ static bool xmm626x_host_is_ours(struct usb_device *udev)
 	return true;
 }
 
-static bool xmm626x_use_phy(struct xmm626x *mdm)
-{
-	return mdm->hsic_phy && !host_rebind;
-}
-
 /*
  * Two cases need a fresh HSIC link on Exynos4210. After HW_RESET the
  * firmware comes back on the same port, but the root port cannot reset
@@ -314,17 +302,14 @@ static bool xmm626x_use_phy(struct xmm626x *mdm)
  * disconnects, so its stale device would hold the port until the link
  * goes down.
  *
- * With an "hsic" PHY, the PHY and the host link of the port are put
- * through a reset and the EHCI controller keeps running. Without one,
- * or with host_rebind set, the controller driver is unbound and bound
+ * Both are handled by unbinding the controller driver and binding it
  * again, which restarts the controller and all its PHYs.
  */
 static int xmm626x_host_stop(void *ctx)
 {
 	struct xmm626x *mdm = ctx;
 
-	if (!xmm626x_use_phy(mdm))
-		device_release_driver(mdm->host);
+	device_release_driver(mdm->host);
 	return 0;
 }
 
@@ -332,9 +317,6 @@ static int xmm626x_host_start(void *ctx)
 {
 	struct xmm626x *mdm = ctx;
 	int ret;
-
-	if (xmm626x_use_phy(mdm))
-		return phy_reset(mdm->hsic_phy);
 
 	ret = device_attach(mdm->host);
 	if (ret < 0)
@@ -377,17 +359,12 @@ static const struct xmm626x_link_ops xmm626x_link_ops = {
 	.host_start = xmm626x_host_start,
 };
 
-static bool xmm626x_can_restart(struct xmm626x *mdm)
-{
-	return xmm626x_use_phy(mdm) || mdm->host;
-}
-
 /* Clear whatever is left on the port. */
 static void xmm626x_host_restart(struct xmm626x *mdm)
 {
 	int ret;
 
-	if (!xmm626x_can_restart(mdm))
+	if (!mdm->host)
 		return;
 	xmm626x_host_stop(mdm);
 	ret = xmm626x_host_start(mdm);
@@ -400,7 +377,7 @@ static int xmm626x_relink(struct xmm626x *mdm)
 {
 	int ret;
 
-	if (!xmm626x_can_restart(mdm)) {
+	if (!mdm->host) {
 		dev_err(mdm->dev, "the HSIC host cannot be restarted\n");
 		return -ENODEV;
 	}
@@ -1610,10 +1587,6 @@ static int xmm626x_probe(struct platform_device *pdev)
 	mdm->host_wakeup = devm_gpiod_get(dev, "host-wakeup", GPIOD_IN);
 	if (IS_ERR(mdm->host_wakeup))
 		return PTR_ERR(mdm->host_wakeup);
-	mdm->hsic_phy = devm_phy_optional_get(dev, "hsic");
-	if (IS_ERR(mdm->hsic_phy))
-		return dev_err_probe(dev, PTR_ERR(mdm->hsic_phy),
-				     "cannot get the HSIC PHY\n");
 
 	irq = gpiod_to_irq(mdm->phone_active);
 	if (irq < 0)

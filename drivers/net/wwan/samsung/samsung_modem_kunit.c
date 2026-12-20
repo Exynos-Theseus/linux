@@ -1073,7 +1073,7 @@ static void xmm626x_test_relink(struct kunit *test)
 
 static void xmm626x_test_relink_no_stop(struct kunit *test)
 {
-	/* the PHY reset path has nothing to take down first */
+	/* without host_stop, nothing is taken down before the wait */
 	static const int expect[] = {
 		EV_SLEEP, XMM626X_RELINK_SETTLE_MS, EV_LA_LOW, EV_WAIT,
 		EV_SLEEP, XMM626X_RELINK_START_MS, EV_LA_HIGH, EV_START,
